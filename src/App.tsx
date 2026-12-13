@@ -78,7 +78,7 @@ export function App() {
       });
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = `${(title || 'archcraft-diagram').toLowerCase().replace(/\s+/g, '-')}.png`;
+      a.download = `${(title || 'cloudslate-diagram').toLowerCase().replace(/\s+/g, '-')}.png`;
       a.click();
     } catch {
       // Ignore transient export failure

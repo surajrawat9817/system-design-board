@@ -89,7 +89,7 @@ export function TopToolbar({ onExportPng }: TopToolbarProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${(title || 'archcraft-board').toLowerCase().replace(/\s+/g, '-')}.json`;
+    a.download = `${(title || 'cloudslate-board').toLowerCase().replace(/\s+/g, '-')}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setExportOpen(false);
@@ -122,7 +122,7 @@ export function TopToolbar({ onExportPng }: TopToolbarProps) {
           <BrandLogo className="h-8 w-8 shrink-0 drop-shadow-xs" />
           <div className="hidden items-baseline gap-1 sm:flex">
             <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
-              ArchCraft
+              CloudSlate
             </span>
           </div>
         </div>

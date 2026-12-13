@@ -1,4 +1,4 @@
-import { Handle, NodeToolbar, Position, type NodeProps } from '@xyflow/react';
+import { Handle, NodeResizer, NodeToolbar, Position, type NodeProps } from '@xyflow/react';
 import {
   ChevronDown,
   Cloud,
@@ -617,18 +617,25 @@ export const SystemNode = memo(function SystemNode({ id, data, selected }: NodeP
     return (
       <div
         ref={rootRef}
-        className={`group relative w-[228px] select-none transition-shadow ${
+        className={`group relative flex h-full w-full min-w-[184px] flex-col select-none transition-shadow ${
           selected
             ? 'drop-shadow-[0_10px_22px_rgba(16,185,129,0.22)]'
             : 'drop-shadow-sm hover:drop-shadow-md'
         }`}
       >
+        <NodeResizer
+          isVisible={selected && !editingLabel && !menuOpen && !specsOpen}
+          minWidth={184}
+          minHeight={108}
+          lineClassName="!border-emerald-500/70"
+          handleClassName="!h-2.5 !w-2.5 !rounded-sm !bg-emerald-500 !border-white dark:!border-slate-900"
+        />
         {floatingToolbar}
         <NodeHandles />
 
         {/* Cylinder Top Rim */}
         <div
-          className={`relative z-10 h-6 w-full rounded-[50%] border bg-gradient-to-b from-emerald-100 to-emerald-50 dark:from-emerald-950/90 dark:to-slate-900 ${
+          className={`relative z-10 h-6 w-full shrink-0 rounded-[50%] border bg-gradient-to-b from-emerald-100 to-emerald-50 dark:from-emerald-950/90 dark:to-slate-900 ${
             selected
               ? 'border-emerald-500 ring-2 ring-emerald-500/40'
               : 'border-emerald-500/50 dark:border-emerald-400/45'
@@ -659,7 +666,7 @@ export const SystemNode = memo(function SystemNode({ id, data, selected }: NodeP
 
         {/* Cylinder Body */}
         <div
-          className={`-mt-3 rounded-b-[22px] border border-t-0 bg-white px-3.5 pb-3.5 pt-5 dark:bg-slate-900 ${
+          className={`-mt-3 flex flex-1 flex-col justify-between rounded-b-[22px] border border-t-0 bg-white px-3.5 pb-3.5 pt-5 dark:bg-slate-900 ${
             selected
               ? 'border-emerald-500 ring-2 ring-emerald-500/40'
               : 'border-emerald-500/50 dark:border-emerald-400/45'
@@ -759,22 +766,29 @@ export const SystemNode = memo(function SystemNode({ id, data, selected }: NodeP
     );
   }
 
-  // Standard System Box (Client, Gateway, Service, Cache, Queue)
+  // Standard System Box (Client, Gateway, Service, Cache, Queue, Cloud)
   return (
     <div
       ref={rootRef}
-      className={`group relative w-[228px] select-none rounded-xl border bg-white text-left shadow-sm transition-shadow hover:shadow-md dark:bg-slate-900 ${
+      className={`group relative flex h-full w-full min-w-[184px] flex-col select-none rounded-xl border bg-white text-left shadow-sm transition-shadow hover:shadow-md dark:bg-slate-900 ${
         style.accentBorder
       } ${selected ? style.selectedRing : ''} ${
         isQueue ? 'rounded-r-2xl border-l-4 border-l-purple-500' : ''
       }`}
     >
+      <NodeResizer
+        isVisible={selected && !editingLabel && !menuOpen && !specsOpen}
+        minWidth={184}
+        minHeight={96}
+        lineClassName="!border-indigo-500/70"
+        handleClassName="!h-2.5 !w-2.5 !rounded-sm !bg-indigo-500 !border-white dark:!border-slate-900"
+      />
       {floatingToolbar}
       <NodeHandles />
 
       {/* Top Type Header Strip with Clickable Category Label */}
       <div
-        className={`flex items-center justify-between rounded-t-xl bg-gradient-to-r ${style.headerTint} border-b border-slate-100 px-2.5 py-1.5 dark:border-slate-800`}
+        className={`flex shrink-0 items-center justify-between rounded-t-xl bg-gradient-to-r ${style.headerTint} border-b border-slate-100 px-2.5 py-1.5 dark:border-slate-800`}
       >
         <button
           type="button"
@@ -815,7 +829,7 @@ export const SystemNode = memo(function SystemNode({ id, data, selected }: NodeP
       </div>
 
       {/* Main Content */}
-      <div className="px-3 py-2.5">
+      <div className="flex flex-1 flex-col justify-between px-3 py-2.5">
         <div className="flex items-start gap-2.5">
           {showCloudSvg ? (
             <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200/85 bg-white p-1 shadow-xs dark:border-slate-700 dark:bg-slate-800">

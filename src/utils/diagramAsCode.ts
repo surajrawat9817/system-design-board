@@ -114,6 +114,7 @@ export function parseDiagramAsCode(source: string): { nodes: ArchNode[]; edges: 
           x: 80 + col * 280,
           y: 90 + rowIdx * 155,
         },
+        style: { width: 228 },
         data: {
           kind: info.kind,
           label: info.label,

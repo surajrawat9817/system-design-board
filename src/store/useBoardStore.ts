@@ -188,7 +188,8 @@ export function createNodeForKind(
   return {
     id,
     type: 'systemNode',
-    position: { x: position.x - 105, y: position.y - 45 },
+    position: { x: position.x - 114, y: position.y - 48 },
+    style: { width: 228 },
     data: {
       kind,
       variant: preset?.variant ?? (kind === 'cloud' ? 'aws-lambda' : undefined),

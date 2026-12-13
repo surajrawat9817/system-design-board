@@ -12,7 +12,7 @@ import {
 } from '@xyflow/react';
 import { Trash2 } from 'lucide-react';
 import { useCallback, useEffect } from 'react';
-import { COMPONENT_CATALOG } from '../../data/catalog';
+import { COMPONENT_CATALOG, INK_COLORS } from '../../data/catalog';
 import { useBoardStore } from '../../store/useBoardStore';
 import type { ComponentKind, EdgeFlowType, PlacementPreset, SystemEdgeData } from '../../types/board';
 import { SystemEdge } from '../edges/SystemEdge';
@@ -57,6 +57,12 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
   const nudgeSelected = useBoardStore((s) => s.nudgeSelected);
   const selectedEdgeId = useBoardStore((s) => s.selectedEdgeId);
   const updateEdgeData = useBoardStore((s) => s.updateEdgeData);
+  const inkColor = useBoardStore((s) => s.inkColor);
+  const setInkColor = useBoardStore((s) => s.setInkColor);
+  const inkSize = useBoardStore((s) => s.inkSize);
+  const setInkSize = useBoardStore((s) => s.setInkSize);
+  const strokes = useBoardStore((s) => s.strokes);
+  const clearStrokes = useBoardStore((s) => s.clearStrokes);
   const setShortcutsOpen = useBoardStore((s) => s.setShortcutsOpen);
 
   const selectedEdge = edges.find((e) => e.id === selectedEdgeId && e.selected);
@@ -224,6 +230,81 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
               className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
             >
               Cancel (Esc)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Ink Controls (keeps top navbar clean & spacious) */}
+      {isDrawOrErase && (
+        <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2">
+          <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-slate-200 bg-white/95 px-3.5 py-1.5 text-xs shadow-lg backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/95">
+            {toolMode.type === 'draw' ? (
+              <>
+                <div className="flex items-center gap-1.5">
+                  {INK_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setInkColor(c)}
+                      className={`h-4 w-4 rounded-full border transition ${
+                        inkColor === c
+                          ? 'scale-115 ring-2 ring-indigo-500 ring-offset-1'
+                          : 'border-black/15'
+                      }`}
+                      style={{ backgroundColor: c }}
+                      title="Ink color"
+                    />
+                  ))}
+                </div>
+                <div className="h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+                <div className="flex items-center gap-1">
+                  {[
+                    { label: 'S', size: 3 },
+                    { label: 'M', size: 5 },
+                    { label: 'L', size: 8 },
+                  ].map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setInkSize(opt.size)}
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                        inkSize === opt.size
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <span className="font-medium text-rose-600 dark:text-rose-400">
+                Click or drag over ink strokes to erase
+              </span>
+            )}
+            {strokes.length > 0 && (
+              <>
+                <div className="h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+                <button
+                  type="button"
+                  onClick={clearStrokes}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                  title="Clear all ink strokes"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Clear
+                </button>
+              </>
+            )}
+            <div className="h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+            <button
+              type="button"
+              onClick={() => setToolMode({ type: 'select' })}
+              className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+            >
+              Done (Esc)
             </button>
           </div>
         </div>

@@ -5,6 +5,7 @@ import { useBoardStore } from '../../store/useBoardStore';
 const TOOL_SHORTCUTS = [
   { key: 'V', label: 'Select & Move mode' },
   { key: 'H', label: 'Pan canvas mode' },
+  { key: 'T', label: 'Direct text / paragraph tool' },
   { key: 'P', label: 'Smooth whiteboard ink pen' },
   { key: 'E', label: 'Erase ink strokes' },
   { key: 'Esc', label: 'Cancel placement / return to Select' },

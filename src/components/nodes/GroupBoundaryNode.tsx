@@ -1,7 +1,7 @@
 import { NodeResizer, NodeToolbar, Position, type NodeProps } from '@xyflow/react';
 import { Trash2 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
-import { useBoardStore } from '../../store/useBoardStore';
+import { selectIsSingleSelection, useBoardStore } from '../../store/useBoardStore';
 import type { ArchNode, GroupBoundaryData } from '../../types/board';
 
 export const GroupBoundaryNode = memo(function GroupBoundaryNode({
@@ -12,6 +12,7 @@ export const GroupBoundaryNode = memo(function GroupBoundaryNode({
   const groupData = data as GroupBoundaryData;
   const updateNodeData = useBoardStore((s) => s.updateNodeData);
   const deleteSelected = useBoardStore((s) => s.deleteSelected);
+  const isSingleSelected = useBoardStore(selectIsSingleSelection);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(groupData.label);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,7 +55,7 @@ export const GroupBoundaryNode = memo(function GroupBoundaryNode({
         handleClassName="!h-2.5 !w-2.5 !rounded-sm !bg-indigo-500 !border-white"
       />
       <NodeToolbar
-        isVisible={selected && !editing}
+        isVisible={selected && isSingleSelected && !editing}
         position={Position.Top}
         offset={8}
         className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/95"

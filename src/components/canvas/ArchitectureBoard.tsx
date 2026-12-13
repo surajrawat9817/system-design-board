@@ -11,12 +11,16 @@ import {
   type NodeTypes,
 } from '@xyflow/react';
 import { Trash2 } from 'lucide-react';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { COMPONENT_CATALOG, INK_COLORS } from '../../data/catalog';
 import { useBoardStore } from '../../store/useBoardStore';
-import type { ComponentKind, EdgeFlowType, PlacementPreset, SystemEdgeData } from '../../types/board';
+import type { ComponentKind, PlacementPreset } from '../../types/board';
+import { EdgePortalContext } from '../edges/EdgePortalContext';
 import { SystemEdge } from '../edges/SystemEdge';
+import { FlowNode } from '../nodes/FlowNode';
 import { GroupBoundaryNode } from '../nodes/GroupBoundaryNode';
+import { SequenceFrameNode } from '../nodes/SequenceFrameNode';
+import { SequenceLifelineNode } from '../nodes/SequenceLifelineNode';
 import { SystemNode } from '../nodes/SystemNode';
 import { TextNoteNode } from '../nodes/TextNoteNode';
 import { InkOverlay } from './InkOverlay';
@@ -25,6 +29,9 @@ const nodeTypes: NodeTypes = {
   systemNode: SystemNode,
   groupBoundaryNode: GroupBoundaryNode,
   textNoteNode: TextNoteNode,
+  flowNode: FlowNode,
+  sequenceLifelineNode: SequenceLifelineNode,
+  sequenceBlockNode: SequenceFrameNode,
 };
 
 const edgeTypes: EdgeTypes = {
@@ -37,6 +44,7 @@ interface ArchitectureBoardProps {
 
 export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
   const { screenToFlowPosition } = useReactFlow();
+  const [edgePortalEl, setEdgePortalEl] = useState<HTMLDivElement | null>(null);
 
   const nodes = useBoardStore((s) => s.nodes);
   const edges = useBoardStore((s) => s.edges);
@@ -47,16 +55,16 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
   const onNodesChange = useBoardStore((s) => s.onNodesChange);
   const onEdgesChange = useBoardStore((s) => s.onEdgesChange);
   const onConnect = useBoardStore((s) => s.onConnect);
+  const onReconnect = useBoardStore((s) => s.onReconnect);
   const commitHistory = useBoardStore((s) => s.commitHistory);
   const placeComponentAt = useBoardStore((s) => s.placeComponentAt);
   const setSelection = useBoardStore((s) => s.setSelection);
+  const setEditingEdgeId = useBoardStore((s) => s.setEditingEdgeId);
   const undo = useBoardStore((s) => s.undo);
   const redo = useBoardStore((s) => s.redo);
   const duplicateSelected = useBoardStore((s) => s.duplicateSelected);
   const deleteSelected = useBoardStore((s) => s.deleteSelected);
   const nudgeSelected = useBoardStore((s) => s.nudgeSelected);
-  const selectedEdgeId = useBoardStore((s) => s.selectedEdgeId);
-  const updateEdgeData = useBoardStore((s) => s.updateEdgeData);
   const inkColor = useBoardStore((s) => s.inkColor);
   const setInkColor = useBoardStore((s) => s.setInkColor);
   const inkSize = useBoardStore((s) => s.inkSize);
@@ -64,11 +72,6 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
   const strokes = useBoardStore((s) => s.strokes);
   const clearStrokes = useBoardStore((s) => s.clearStrokes);
   const setShortcutsOpen = useBoardStore((s) => s.setShortcutsOpen);
-
-  const selectedEdge = edges.find((e) => e.id === selectedEdgeId && e.selected);
-  const selectedEdgeData = (selectedEdge?.data as SystemEdgeData | undefined) ?? {
-    flowType: 'sync',
-  };
 
   // Global keyboard shortcuts (disabled while typing inside inputs or Tiptap)
   useEffect(() => {
@@ -83,6 +86,7 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
 
       if (e.key === 'Escape') {
         setToolMode({ type: 'select' });
+        setEditingEdgeId(null);
         setShortcutsOpen(false);
         return;
       }
@@ -144,6 +148,19 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
       const lower = e.key.toLowerCase();
       if (lower === 'v') setToolMode({ type: 'select' });
       else if (lower === 'h') setToolMode({ type: 'pan' });
+      else if (lower === 't') {
+        setToolMode({
+          type: 'place',
+          kind: 'textNote',
+          preset: {
+            variant: 'note-paragraph',
+            label: 'Paragraph Text',
+            noteVariant: 'paragraph',
+            accent: 'slate',
+            noteHtml: '<p></p>',
+          },
+        });
+      }
       else if (lower === 'p') setToolMode({ type: 'draw' });
       else if (lower === 'e') setToolMode({ type: 'erase' });
       else {
@@ -156,7 +173,7 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [deleteSelected, duplicateSelected, nudgeSelected, redo, setShortcutsOpen, setToolMode, undo]);
+  }, [deleteSelected, duplicateSelected, nudgeSelected, redo, setEditingEdgeId, setShortcutsOpen, setToolMode, undo]);
 
   const handlePaneClick = useCallback(
     (e: React.MouseEvent) => {
@@ -310,121 +327,93 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
         </div>
       )}
 
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        onNodeDragStart={() => commitHistory()}
-        onNodeClick={(e, node) => {
-          if (toolMode.type === 'place' && node.data?.kind === 'group') {
-            const pos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-            placeComponentAt(toolMode.kind, pos, e.shiftKey, toolMode.preset);
-            return;
-          }
-          setSelection(node.id, null);
-        }}
-        onEdgeClick={(_, edge) => setSelection(null, edge.id)}
-        onPaneClick={handlePaneClick}
-        connectionMode={ConnectionMode.Loose}
-        snapToGrid={snapToGrid}
-        snapGrid={[16, 16]}
-        panOnDrag={isPanMode ? true : [1, 2]}
-        selectionOnDrag={!isPanMode && !isDrawOrErase && toolMode.type !== 'place'}
-        nodesDraggable={!isDrawOrErase && !isPanMode}
-        nodesConnectable={!isDrawOrErase}
-        panOnScroll
-        zoomOnScroll
-        fitView
-        fitViewOptions={{ padding: 0.22 }}
-        defaultEdgeOptions={{
-          type: 'systemEdge',
-          markerEnd: {
-            type: MarkerType.ArrowClosed,
-            width: 16,
-            height: 16,
-            color: '#6366f1',
-          },
-        }}
-        className={theme === 'dark' ? 'dark' : ''}
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={20}
-          size={1.25}
-          color={theme === 'dark' ? '#334155' : '#cbd5e1'}
-        />
-        <Controls
-          showInteractive={false}
-          className="!rounded-xl !border !border-slate-200 !bg-white/95 !shadow-md dark:!border-slate-700 dark:!bg-slate-900/95"
-        />
-        <MiniMap
-          pannable
-          zoomable
-          className="!rounded-xl !border !border-slate-200 !bg-white/90 !shadow-md dark:!border-slate-700 dark:!bg-slate-900/90"
-          nodeColor={(n) => {
-            if (n.data?.kind === 'database') return '#10b981';
-            if (n.data?.kind === 'cache') return '#f59e0b';
-            if (n.data?.kind === 'queue') return '#9333ea';
-            if (n.data?.kind === 'gateway') return '#06b6d4';
-            if (n.data?.kind === 'cloud') return '#0ea5e9';
-            if (n.data?.kind === 'textNote') return '#fbbf24';
-            return '#6366f1';
+      <EdgePortalContext.Provider value={edgePortalEl}>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onConnect={onConnect}
+          onReconnect={onReconnect}
+          edgesReconnectable={!isDrawOrErase}
+          reconnectRadius={20}
+          onNodeDragStart={() => commitHistory()}
+          onNodeClick={(e, node) => {
+            if (
+              toolMode.type === 'place' &&
+              (node.data?.kind === 'group' || node.data?.kind === 'seqBlock')
+            ) {
+              const pos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+              placeComponentAt(toolMode.kind, pos, e.shiftKey, toolMode.preset);
+              return;
+            }
+            setSelection(node.id, null);
           }}
-        />
-        <InkOverlay />
-      </ReactFlow>
+          onEdgeClick={(_, edge) => setSelection(null, edge.id)}
+          onEdgeDoubleClick={(_, edge) => {
+            setSelection(null, edge.id);
+            setEditingEdgeId(edge.id);
+          }}
+          onPaneClick={handlePaneClick}
+          connectionMode={ConnectionMode.Loose}
+          snapToGrid={snapToGrid}
+          snapGrid={[16, 16]}
+          panOnDrag={isPanMode ? true : [1, 2]}
+          selectionOnDrag={!isPanMode && !isDrawOrErase && toolMode.type !== 'place'}
+          nodesDraggable={!isDrawOrErase && !isPanMode}
+          nodesConnectable={!isDrawOrErase}
+          panOnScroll
+          zoomOnScroll
+          fitView
+          fitViewOptions={{ padding: 0.22 }}
+          defaultEdgeOptions={{
+            type: 'systemEdge',
+            markerEnd: {
+              type: MarkerType.ArrowClosed,
+              width: 16,
+              height: 16,
+              color: '#6366f1',
+            },
+          }}
+          className={theme === 'dark' ? 'dark' : ''}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={20}
+            size={1.25}
+            color={theme === 'dark' ? '#334155' : '#cbd5e1'}
+          />
+          <Controls
+            showInteractive={false}
+            className="!rounded-xl !border !border-slate-200 !bg-white/95 !shadow-md dark:!border-slate-700 dark:!bg-slate-900/95"
+          />
+          <MiniMap
+            pannable
+            zoomable
+            className="!rounded-xl !border !border-slate-200 !bg-white/90 !shadow-md dark:!border-slate-700 dark:!bg-slate-900/90"
+            nodeColor={(n) => {
+              if (n.data?.kind === 'database' || n.data?.kind === 'flowStart') return '#10b981';
+              if (n.data?.kind === 'cache' || n.data?.kind === 'flowDecision') return '#f59e0b';
+              if (n.data?.kind === 'queue') return '#9333ea';
+              if (n.data?.kind === 'gateway') return '#06b6d4';
+              if (n.data?.kind === 'cloud') return '#0ea5e9';
+              if (n.data?.kind === 'textNote') return '#fbbf24';
+              if (n.data?.kind === 'seqLifeline') return '#4f46e5';
+              return '#6366f1';
+            }}
+          />
+          <InkOverlay />
+        </ReactFlow>
+      </EdgePortalContext.Provider>
 
-      {/* Compact Floating Edge Controls (replaces bulky right-hand Inspector sidebar) */}
-      {selectedEdge && (
-        <div className="pointer-events-none absolute bottom-4 left-1/2 z-30 -translate-x-1/2">
-          <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white/95 px-3 py-2 text-xs shadow-xl backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/95">
-            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
-              {(['sync', 'async', 'replication'] as EdgeFlowType[]).map((ft) => (
-                <button
-                  key={ft}
-                  type="button"
-                  onClick={() => updateEdgeData(selectedEdge.id, { flowType: ft })}
-                  className={`rounded-md px-2 py-1 text-[11px] font-semibold capitalize transition ${
-                    selectedEdgeData.flowType === ft
-                      ? 'bg-white text-indigo-600 shadow-2xs dark:bg-slate-700 dark:text-indigo-300'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-                  }`}
-                >
-                  {ft}
-                </button>
-              ))}
-            </div>
-
-            <input
-              value={selectedEdgeData.label ?? ''}
-              onChange={(e) => updateEdgeData(selectedEdge.id, { label: e.target.value })}
-              placeholder="Connector label..."
-              className="w-32 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
-
-            <input
-              value={selectedEdgeData.protocol ?? ''}
-              onChange={(e) => updateEdgeData(selectedEdge.id, { protocol: e.target.value })}
-              placeholder="Protocol (gRPC)"
-              className="w-24 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
-
-            <button
-              type="button"
-              onClick={deleteSelected}
-              className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
-              title="Delete connector"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Screen-space host for selected edge controls so they always float cleanly above nodes */}
+      <div
+        ref={setEdgePortalEl}
+        className="pointer-events-none absolute inset-0 z-40 overflow-hidden"
+      />
     </div>
   );
 }

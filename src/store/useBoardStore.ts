@@ -1,5 +1,6 @@
 import {
   addEdge,
+  reconnectEdge,
   type Connection,
   type EdgeChangeset,
   type NodeChangeset,
@@ -45,6 +46,7 @@ interface BoardState {
   inkSize: number;
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
+  editingEdgeId: string | null;
   isDocOpen: boolean;
   isCodeModalOpen: boolean;
   isShortcutsOpen: boolean;
@@ -64,6 +66,8 @@ interface BoardState {
   setShortcutsOpen: (open: boolean) => void;
   setDesignDocHtml: (html: string) => void;
   setSelection: (nodeId: string | null, edgeId: string | null) => void;
+  setEditingEdgeId: (id: string | null) => void;
+  selectOnlyEdge: (id: string, openEditor?: boolean) => void;
 
   commitHistory: () => void;
   undo: () => void;
@@ -72,6 +76,8 @@ interface BoardState {
   onNodesChange: (changes: NodeChangeset<ArchNode>) => void;
   onEdgesChange: (changes: EdgeChangeset<ArchEdge>) => void;
   onConnect: (connection: Connection) => void;
+  onReconnect: (oldEdge: ArchEdge, newConnection: Connection) => void;
+  addSelfLoopEdge: (nodeId: string, sourceHandle?: string, targetHandle?: string) => void;
 
   placeComponentAt: (
     kind: ComponentKind,
@@ -80,6 +86,7 @@ interface BoardState {
     preset?: PlacementPreset
   ) => string;
   updateNodeData: (id: string, patch: Partial<ArchNodeData>) => void;
+  extendLifelines: (targetId: string | 'all', deltaHeight: number) => void;
   updateEdgeData: (id: string, patch: Partial<SystemEdgeData>) => void;
   deleteSelected: () => void;
   duplicateSelected: () => void;
@@ -172,15 +179,96 @@ export function createNodeForKind(
   }
 
   if (kind === 'textNote') {
+    const nv = preset?.noteVariant ?? 'note';
+    const isDirectText = nv === 'heading' || nv === 'paragraph';
     return {
       id,
       type: 'textNoteNode',
-      position: { x: position.x - 130, y: position.y - 60 },
-      style: { width: 280, height: 140 },
+      position: {
+        x: position.x - (isDirectText ? 120 : 130),
+        y: position.y - (nv === 'heading' ? 28 : 44),
+      },
+      style: {
+        width: nv === 'heading' ? 300 : nv === 'paragraph' ? 280 : 280,
+        height: nv === 'heading' ? 64 : nv === 'paragraph' ? 96 : 150,
+      },
       data: {
         kind: 'textNote',
-        accent: 'amber',
-        html: '<p>Write smooth whiteboard notes, trade-offs, or capacity math...</p>',
+        accent: preset?.accent ?? (isDirectText ? 'slate' : 'amber'),
+        noteVariant: nv,
+        autoFocus: true,
+        html:
+          preset?.noteHtml ??
+          '<p></p>',
+      },
+    };
+  }
+
+  if (
+    kind === 'flowStart' ||
+    kind === 'flowProcess' ||
+    kind === 'flowDecision' ||
+    kind === 'flowData' ||
+    kind === 'flowSubprocess'
+  ) {
+    const shapeMap = {
+      flowStart: 'start',
+      flowProcess: 'process',
+      flowDecision: 'decision',
+      flowData: 'data',
+      flowSubprocess: 'subprocess',
+    } as const;
+    const isDecision = kind === 'flowDecision';
+    return {
+      id,
+      type: 'flowNode',
+      position: { x: position.x - 95, y: position.y - (isDecision ? 58 : 36) },
+      style: {
+        width: isDecision ? 180 : 200,
+        height: isDecision ? 116 : 72,
+      },
+      data: {
+        kind,
+        shape: shapeMap[kind],
+        label: preset?.label ?? catalogItem?.defaultTitle ?? 'Step',
+        subtitle: preset?.subtitle ?? catalogItem?.defaultSubtitle,
+        accent:
+          kind === 'flowStart'
+            ? 'emerald'
+            : kind === 'flowDecision'
+              ? 'amber'
+              : 'indigo',
+      },
+    };
+  }
+
+  if (kind === 'seqLifeline') {
+    return {
+      id,
+      type: 'sequenceLifelineNode',
+      position: { x: position.x - 78, y: position.y - 30 },
+      style: { width: 156, height: 380 },
+      data: {
+        kind: 'seqLifeline',
+        label: preset?.label ?? catalogItem?.defaultTitle ?? 'Service Actor',
+        role: preset?.subtitle ?? 'Participant',
+        accent: 'indigo',
+      },
+    };
+  }
+
+  if (kind === 'seqBlock') {
+    return {
+      id,
+      type: 'sequenceBlockNode',
+      position: { x: position.x - 190, y: position.y - 80 },
+      zIndex: -1,
+      style: { width: 380, height: 170 },
+      data: {
+        kind: 'seqBlock',
+        blockType: preset?.blockType ?? 'ALT',
+        condition: 'condition',
+        accent: 'indigo',
       },
     };
   }
@@ -219,6 +307,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   inkSize: 4,
   selectedNodeId: null,
   selectedEdgeId: null,
+  editingEdgeId: null,
   isDocOpen: false,
   isCodeModalOpen: false,
   isShortcutsOpen: false,
@@ -258,7 +347,25 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     persistBoard({ ...get(), designDocHtml });
   },
 
-  setSelection: (selectedNodeId, selectedEdgeId) => set({ selectedNodeId, selectedEdgeId }),
+  setSelection: (selectedNodeId, selectedEdgeId) =>
+    set((s) => ({
+      selectedNodeId,
+      selectedEdgeId,
+      editingEdgeId: selectedEdgeId && s.editingEdgeId === selectedEdgeId ? s.editingEdgeId : null,
+    })),
+
+  setEditingEdgeId: (editingEdgeId) => set({ editingEdgeId }),
+
+  selectOnlyEdge: (id, openEditor = false) =>
+    set((s) => ({
+      nodes: s.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
+      edges: s.edges.map((e) =>
+        e.id === id ? (e.selected ? e : { ...e, selected: true }) : e.selected ? { ...e, selected: false } : e
+      ),
+      selectedNodeId: null,
+      selectedEdgeId: id,
+      editingEdgeId: openEditor ? id : s.editingEdgeId === id ? id : null,
+    })),
 
   commitHistory: () => {
     const { nodes, edges, strokes, past } = get();
@@ -334,17 +441,58 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   onConnect: (connection) => {
     get().commitHistory();
     const flowType = get().edgeFlowDefault;
+    const isSelf = connection.source === connection.target;
     const newEdge: ArchEdge = {
       ...connection,
       id: makeId('edge'),
       type: 'systemEdge',
       data: {
-        label: flowType === 'async' ? 'Async Event' : flowType === 'replication' ? 'Replica' : 'Request',
+        label:
+          flowType === 'off'
+            ? ''
+            : isSelf
+              ? 'Self Call'
+              : flowType === 'async'
+                ? 'Async Event'
+                : flowType === 'replication'
+                  ? 'Replica'
+                  : 'Request',
         flowType,
       },
     };
     const nextEdges = addEdge(newEdge, get().edges) as ArchEdge[];
     set({ edges: nextEdges });
+    persistBoard(get());
+  },
+
+  onReconnect: (oldEdge, newConnection) => {
+    get().commitHistory();
+    const nextEdges = reconnectEdge(oldEdge, newConnection, get().edges) as ArchEdge[];
+    set({ edges: nextEdges });
+    persistBoard(get());
+  },
+
+  addSelfLoopEdge: (nodeId, sourceHandle = 'right', targetHandle = 'bottom') => {
+    get().commitHistory();
+    const flowType = get().edgeFlowDefault;
+    const newEdge: ArchEdge = {
+      id: makeId('self'),
+      source: nodeId,
+      target: nodeId,
+      sourceHandle,
+      targetHandle,
+      type: 'systemEdge',
+      selected: true,
+      data: {
+        label: flowType === 'off' ? '' : 'Self Call',
+        flowType,
+      },
+    };
+    const clearedEdges = get().edges.map((e) => (e.selected ? { ...e, selected: false } : e));
+    set({
+      edges: [...clearedEdges, newEdge],
+      selectedEdgeId: newEdge.id,
+    });
     persistBoard(get());
   },
 
@@ -372,6 +520,29 @@ export const useBoardStore = create<BoardState>((set, get) => ({
         ? { ...node, data: { ...node.data, ...patch } as ArchNodeData }
         : node
     );
+    set({ nodes: nextNodes });
+    persistBoard(get());
+  },
+
+  extendLifelines: (targetId, deltaHeight) => {
+    get().commitHistory();
+    const nextNodes = get().nodes.map((node) => {
+      const shouldGrow =
+        targetId === 'all'
+          ? node.type === 'sequenceLifelineNode'
+          : node.id === targetId;
+      if (!shouldGrow) return node;
+      const currentH =
+        typeof node.style?.height === 'number'
+          ? node.style.height
+          : (node.height ?? 380);
+      const nextH = Math.max(220, currentH + deltaHeight);
+      return {
+        ...node,
+        height: nextH,
+        style: { ...node.style, height: nextH },
+      };
+    });
     set({ nodes: nextNodes });
     persistBoard(get());
   },
@@ -511,3 +682,14 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     };
   },
 }));
+
+export function selectIsSingleSelection(s: { nodes: ArchNode[]; edges: ArchEdge[] }): boolean {
+  let count = 0;
+  for (const n of s.nodes) {
+    if (n.selected && ++count > 1) return false;
+  }
+  for (const e of s.edges) {
+    if (e.selected && ++count > 1) return false;
+  }
+  return count === 1;
+}

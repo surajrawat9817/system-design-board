@@ -14,6 +14,7 @@ import {
   PenTool,
   Redo2,
   Sun,
+  Type,
   Undo2,
   Upload,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BOARD_TEMPLATES } from '../../data/catalog';
 import { useBoardStore } from '../../store/useBoardStore';
 import type { BoardSnapshot, EdgeFlowType } from '../../types/board';
+import { BrandLogo } from '../icons/BrandLogo';
 
 interface TopToolbarProps {
   onExportPng: () => void;
@@ -98,6 +100,10 @@ export function TopToolbar({ onExportPng }: TopToolbarProps) {
 
   const isSelect = toolMode.type === 'select';
   const isPan = toolMode.type === 'pan';
+  const isTextTool =
+    toolMode.type === 'place' &&
+    toolMode.kind === 'textNote' &&
+    toolMode.preset?.variant === 'note-paragraph';
   const isDraw = toolMode.type === 'draw';
   const isErase = toolMode.type === 'erase';
 
@@ -105,13 +111,13 @@ export function TopToolbar({ onExportPng }: TopToolbarProps) {
     <header className="z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-200/90 bg-white/95 px-4 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
       {/* Left: Brand & Editable Board Title */}
       <div className="flex min-w-0 items-center gap-2.5">
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-sm font-bold text-white shadow-xs">
-            A
+        <div className="flex shrink-0 items-center gap-2.5">
+          <BrandLogo className="h-8 w-8 shrink-0 drop-shadow-xs" />
+          <div className="hidden items-baseline gap-1 sm:flex">
+            <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+              ArchCraft
+            </span>
           </div>
-          <span className="hidden text-sm font-bold tracking-tight text-slate-900 sm:inline dark:text-white">
-            ArchCraft
-          </span>
         </div>
 
         <div className="h-4 w-px bg-slate-200 dark:bg-slate-700" />
@@ -152,6 +158,36 @@ export function TopToolbar({ onExportPng }: TopToolbarProps) {
         >
           <Hand className="h-3.5 w-3.5" />
           <span className="hidden xl:inline">Pan</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setToolMode(
+              isTextTool
+                ? { type: 'select' }
+                : {
+                    type: 'place',
+                    kind: 'textNote',
+                    preset: {
+                      variant: 'note-paragraph',
+                      label: 'Paragraph Text',
+                      noteVariant: 'paragraph',
+                      accent: 'slate',
+                      noteHtml: '<p></p>',
+                    },
+                  }
+            )
+          }
+          title="Add Direct Text / Paragraph (T)"
+          className={`flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
+            isTextTool
+              ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-400'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+          }`}
+        >
+          <Type className="h-3.5 w-3.5" />
+          <span className="hidden xl:inline">Text</span>
         </button>
 
         <button
@@ -214,6 +250,7 @@ export function TopToolbar({ onExportPng }: TopToolbarProps) {
           <option value="sync">Sync Line</option>
           <option value="async">Async Stream</option>
           <option value="replication">Replication</option>
+          <option value="off">Plain (Off)</option>
         </select>
 
         <button

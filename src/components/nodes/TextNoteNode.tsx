@@ -2,17 +2,37 @@ import { NodeResizer, NodeToolbar, Position, type NodeProps } from '@xyflow/reac
 import Placeholder from '@tiptap/extension-placeholder';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { Bold, Code, Copy, List, Pencil, Trash2 } from 'lucide-react';
+import {
+  Bold,
+  Code,
+  Copy,
+  Heading1,
+  Heading2,
+  List,
+  ListOrdered,
+  Pencil,
+  Pilcrow,
+  StickyNote,
+  Trash2,
+} from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
-import { useBoardStore } from '../../store/useBoardStore';
+import { selectIsSingleSelection, useBoardStore } from '../../store/useBoardStore';
 import type { ArchNode, NoteAccent, TextNoteData } from '../../types/board';
 
 const ACCENT_STYLES: Record<NoteAccent, string> = {
-  amber: 'border-amber-300/90 bg-amber-50/90 dark:border-amber-500/40 dark:bg-amber-950/35',
-  indigo: 'border-indigo-300/90 bg-indigo-50/90 dark:border-indigo-500/40 dark:bg-indigo-950/35',
-  emerald: 'border-emerald-300/90 bg-emerald-50/90 dark:border-emerald-500/40 dark:bg-emerald-950/35',
-  rose: 'border-rose-300/90 bg-rose-50/90 dark:border-rose-500/40 dark:bg-rose-950/35',
+  amber: 'border-amber-300/90 bg-amber-50/95 dark:border-amber-500/40 dark:bg-amber-950/40',
+  indigo: 'border-indigo-300/90 bg-indigo-50/95 dark:border-indigo-500/40 dark:bg-indigo-950/40',
+  emerald: 'border-emerald-300/90 bg-emerald-50/95 dark:border-emerald-500/40 dark:bg-emerald-950/40',
+  rose: 'border-rose-300/90 bg-rose-50/95 dark:border-rose-500/40 dark:bg-rose-950/40',
   slate: 'border-slate-300 bg-white/95 dark:border-slate-700 dark:bg-slate-900/95',
+};
+
+const DIRECT_TEXT_COLOR: Record<NoteAccent, string> = {
+  slate: 'text-slate-900 dark:text-slate-100',
+  indigo: 'text-indigo-700 dark:text-indigo-300',
+  emerald: 'text-emerald-700 dark:text-emerald-300',
+  amber: 'text-amber-700 dark:text-amber-300',
+  rose: 'text-rose-700 dark:text-rose-300',
 };
 
 export const TextNoteNode = memo(function TextNoteNode({
@@ -24,21 +44,40 @@ export const TextNoteNode = memo(function TextNoteNode({
   const updateNodeData = useBoardStore((s) => s.updateNodeData);
   const duplicateSelected = useBoardStore((s) => s.duplicateSelected);
   const deleteSelected = useBoardStore((s) => s.deleteSelected);
-  const [isEditing, setIsEditing] = useState(false);
+  const isSingleSelected = useBoardStore(selectIsSingleSelection);
+
+  const [isEditing, setIsEditing] = useState(() => Boolean(noteData.autoFocus));
+
+  const variant = noteData.noteVariant ?? 'note';
+  const isDirectText = variant === 'heading' || variant === 'paragraph';
+
+  const placeholderText =
+    variant === 'heading'
+      ? 'Type heading...'
+      : variant === 'paragraph'
+        ? 'Type paragraph...'
+        : variant === 'bullets'
+          ? 'Type bullet point...'
+          : variant === 'numbered'
+            ? 'Type step...'
+            : 'Write whiteboard notes, math, or trade-offs...';
 
   const editor = useEditor({
     extensions: [
       StarterKit,
       Placeholder.configure({
-        placeholder: 'Write whiteboard notes, math, or trade-offs...',
+        placeholder: placeholderText,
       }),
     ],
     content: noteData.html,
     editable: isEditing,
     editorProps: {
       attributes: {
-        class:
-          'tiptap-editor text-[13px] text-slate-800 dark:text-slate-100 leading-relaxed min-h-[56px]',
+        class: `tiptap-editor leading-relaxed min-h-[28px] ${
+          isDirectText
+            ? `${DIRECT_TEXT_COLOR[noteData.accent ?? 'slate']} text-sm`
+            : 'text-[13px] text-slate-800 dark:text-slate-100 min-h-[56px]'
+        }`,
       },
     },
     onUpdate: ({ editor: ed }) => {
@@ -46,6 +85,9 @@ export const TextNoteNode = memo(function TextNoteNode({
     },
     onBlur: () => {
       setIsEditing(false);
+      if (noteData.autoFocus) {
+        updateNodeData(id, { autoFocus: false });
+      }
     },
   });
 
@@ -64,49 +106,171 @@ export const TextNoteNode = memo(function TextNoteNode({
     }
   }, [editor, noteData.html, isEditing]);
 
+  const toggleCardStyle = () => {
+    updateNodeData(id, {
+      noteVariant: isDirectText ? 'note' : 'paragraph',
+      accent: isDirectText ? 'amber' : 'slate',
+    });
+  };
+
   return (
     <div
       onDoubleClick={(e) => {
         e.stopPropagation();
         setIsEditing(true);
       }}
-      className={`group relative flex h-full w-full flex-col rounded-xl border shadow-xs transition-shadow ${
-        ACCENT_STYLES[noteData.accent ?? 'amber']
-      } ${selected ? 'ring-2 ring-indigo-500/65 shadow-md' : 'hover:shadow-sm'}`}
+      className={`group relative flex h-full w-full flex-col rounded-xl transition ${
+        isDirectText
+          ? isEditing
+            ? 'border border-indigo-400/80 bg-white/75 shadow-sm backdrop-blur-xs dark:border-indigo-500/60 dark:bg-slate-900/75'
+            : selected
+              ? 'border border-dashed border-indigo-400/80 bg-white/30 dark:border-indigo-500/60 dark:bg-slate-900/30'
+              : 'border border-transparent hover:border-slate-300/80 hover:bg-white/40 dark:hover:border-slate-700/80 dark:hover:bg-slate-900/40'
+          : `border shadow-xs ${ACCENT_STYLES[noteData.accent ?? 'amber']} ${
+              selected ? 'ring-2 ring-indigo-500/65 shadow-md' : 'hover:shadow-sm'
+            }`
+      }`}
     >
       <NodeResizer
         isVisible={selected}
-        minWidth={200}
-        minHeight={100}
+        minWidth={140}
+        minHeight={isDirectText ? 44 : 96}
         lineClassName="!border-indigo-400"
         handleClassName="!h-2.5 !w-2.5 !rounded-sm !bg-indigo-500 !border-white"
       />
+
       <NodeToolbar
-        isVisible={selected && !isEditing}
+        isVisible={Boolean((selected && isSingleSelected) || isEditing)}
         position={Position.Top}
         offset={8}
+        onMouseDown={(e) => e.preventDefault()}
         className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/95"
       >
-        {(['amber', 'indigo', 'emerald', 'rose', 'slate'] as NoteAccent[]).map((accent) => (
+        {editor && (
+          <>
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+              className={`rounded-lg p-1 text-xs transition ${
+                editor.isActive('heading', { level: 1 })
+                  ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+              title="Heading 1"
+            >
+              <Heading1 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+              className={`rounded-lg p-1 text-xs transition ${
+                editor.isActive('heading', { level: 2 })
+                  ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+              title="Heading 2"
+            >
+              <Heading2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().setParagraph().run()}
+              className={`rounded-lg p-1 text-xs transition ${
+                editor.isActive('paragraph')
+                  ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+              title="Paragraph"
+            >
+              <Pilcrow className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().toggleBold().run()}
+              className={`rounded-lg p-1 text-xs transition ${
+                editor.isActive('bold')
+                  ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+              title="Bold"
+            >
+              <Bold className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().toggleBulletList().run()}
+              className={`rounded-lg p-1 text-xs transition ${
+                editor.isActive('bulletList')
+                  ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+              title="Bullet List"
+            >
+              <List className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().toggleOrderedList().run()}
+              className={`rounded-lg p-1 text-xs transition ${
+                editor.isActive('orderedList')
+                  ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+              title="Numbered List"
+            >
+              <ListOrdered className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().toggleCode().run()}
+              className={`rounded-lg p-1 text-xs transition ${
+                editor.isActive('code')
+                  ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+              title="Inline Code"
+            >
+              <Code className="h-3.5 w-3.5" />
+            </button>
+            <div className="mx-0.5 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+          </>
+        )}
+
+        {(['slate', 'amber', 'indigo', 'emerald', 'rose'] as NoteAccent[]).map((accent) => (
           <button
             key={accent}
             type="button"
             onClick={() => updateNodeData(id, { accent })}
-            title={`Accent: ${accent}`}
-            className={`h-4 w-4 rounded-full border transition ${
+            title={`Color: ${accent}`}
+            className={`h-3.5 w-3.5 rounded-full border transition ${
               accent === 'amber'
                 ? 'bg-amber-300'
                 : accent === 'indigo'
-                  ? 'bg-indigo-300'
+                  ? 'bg-indigo-400'
                   : accent === 'emerald'
-                    ? 'bg-emerald-300'
+                    ? 'bg-emerald-400'
                     : accent === 'rose'
-                      ? 'bg-rose-300'
-                      : 'bg-slate-300'
+                      ? 'bg-rose-400'
+                      : 'bg-slate-500'
             } ${noteData.accent === accent ? 'ring-2 ring-indigo-500 ring-offset-1' : 'border-black/15'}`}
           />
         ))}
+
         <div className="mx-0.5 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+
+        <button
+          type="button"
+          onClick={toggleCardStyle}
+          className={`rounded-lg p-1 transition ${
+            !isDirectText
+              ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
+              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+          }`}
+          title={isDirectText ? 'Convert to Sticky Card' : 'Convert to Plain Canvas Text'}
+        >
+          <StickyNote className="h-3.5 w-3.5" />
+        </button>
+
         <button
           type="button"
           onClick={duplicateSelected}
@@ -125,72 +289,37 @@ export const TextNoteNode = memo(function TextNoteNode({
         </button>
       </NodeToolbar>
 
-      {/* Minimal Header / Format Strip */}
-      <div className="flex items-center justify-between border-b border-black/5 px-2.5 py-1 dark:border-white/10">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Whiteboard Note
-        </span>
-
-        {isEditing && editor ? (
-          <div
-            className="nodrag flex items-center gap-0.5"
-            onMouseDown={(e) => e.preventDefault()}
-          >
+      {/* Card Header (only shown for boxed card variants, hidden for direct Heading/Paragraph) */}
+      {!isDirectText && (
+        <div className="flex items-center justify-between border-b border-black/5 px-2.5 py-1 dark:border-white/10">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {variant === 'bullets'
+              ? 'Bullet Points'
+              : variant === 'numbered'
+                ? 'Numbered Steps'
+                : 'Sticky Note'}
+          </span>
+          {!isEditing && (
             <button
               type="button"
-              onClick={() => editor.chain().focus().toggleBold().run()}
-              className={`rounded p-1 text-xs transition ${
-                editor.isActive('bold')
-                  ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300'
-                  : 'text-slate-500 hover:bg-black/5 dark:hover:bg-white/10'
-              }`}
-              title="Bold"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsEditing(true);
+              }}
+              className="nodrag flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-500 opacity-0 transition hover:bg-black/5 group-hover:opacity-100 dark:text-slate-400 dark:hover:bg-white/10"
             >
-              <Bold className="h-3 w-3" />
+              <Pencil className="h-2.5 w-2.5" />
+              Edit
             </button>
-            <button
-              type="button"
-              onClick={() => editor.chain().focus().toggleBulletList().run()}
-              className={`rounded p-1 text-xs transition ${
-                editor.isActive('bulletList')
-                  ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300'
-                  : 'text-slate-500 hover:bg-black/5 dark:hover:bg-white/10'
-              }`}
-              title="Bullet List"
-            >
-              <List className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => editor.chain().focus().toggleCode().run()}
-              className={`rounded p-1 text-xs transition ${
-                editor.isActive('code')
-                  ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300'
-                  : 'text-slate-500 hover:bg-black/5 dark:hover:bg-white/10'
-              }`}
-              title="Inline Code"
-            >
-              <Code className="h-3 w-3" />
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setIsEditing(true);
-            }}
-            className="nodrag flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-500 opacity-0 transition hover:bg-black/5 group-hover:opacity-100 dark:text-slate-400 dark:hover:bg-white/10"
-          >
-            <Pencil className="h-2.5 w-2.5" />
-            Edit
-          </button>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {/* Smooth Rich Text Content */}
       <div
-        className={`flex-1 overflow-auto px-3 py-2 ${isEditing ? 'nodrag nowheel cursor-text' : 'cursor-grab'}`}
+        className={`flex-1 overflow-auto ${isDirectText ? 'px-2.5 py-1.5' : 'px-3 py-2'} ${
+          isEditing ? 'nodrag nowheel cursor-text' : 'cursor-grab'
+        }`}
       >
         <EditorContent editor={editor} />
       </div>

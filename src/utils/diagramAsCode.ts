@@ -1,12 +1,12 @@
-import type { ArchEdge, ArchNode, ComponentKind, EdgeFlowType } from '../types/board';
+import type { ArchEdge, ArchNode, EdgeFlowType, SystemNodeData } from '../types/board';
 
-function inferKind(rawName: string): { kind: Exclude<ComponentKind, 'group' | 'textNote'>; label: string } {
+function inferKind(rawName: string): { kind: SystemNodeData['kind']; label: string } {
   const trimmed = rawName.trim();
   const tagMatch = trimmed.match(/^\[(client|gateway|service|db|database|cache|queue|cloud|aws|gcp|azure)\]\s*(.+)$/i);
   if (tagMatch) {
     const tag = tagMatch[1].toLowerCase();
     const label = tagMatch[2].trim();
-    const kindMap: Record<string, Exclude<ComponentKind, 'group' | 'textNote'>> = {
+    const kindMap: Record<string, SystemNodeData['kind']> = {
       client: 'client',
       gateway: 'gateway',
       service: 'service',
@@ -50,7 +50,7 @@ export function parseDiagramAsCode(source: string): { nodes: ArchNode[]; edges: 
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith('#') && !l.startsWith('//'));
 
-  const nodeMap = new Map<string, { id: string; kind: Exclude<ComponentKind, 'group' | 'textNote'>; label: string }>();
+  const nodeMap = new Map<string, { id: string; kind: SystemNodeData['kind']; label: string }>();
   const rawEdges: { fromKey: string; toKey: string; label?: string; flowType: EdgeFlowType }[] = [];
 
   const ensureNode = (raw: string) => {

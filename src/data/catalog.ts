@@ -9,7 +9,7 @@ export interface CatalogItem {
   defaultSubtitle?: string;
   defaultTech?: string;
   defaultCloud?: string;
-  category: 'compute' | 'storage' | 'network' | 'cloud' | 'whiteboard';
+  category: 'system' | 'cloud' | 'flowchart' | 'sequence' | 'notes';
 }
 
 export const COMPONENT_CATALOG: CatalogItem[] = [
@@ -21,7 +21,7 @@ export const COMPONENT_CATALOG: CatalogItem[] = [
     defaultTitle: 'Web / Mobile Client',
     defaultSubtitle: 'HTTPS / WebSocket',
     defaultTech: 'React / iOS',
-    category: 'network',
+    category: 'system',
   },
   {
     kind: 'gateway',
@@ -31,7 +31,7 @@ export const COMPONENT_CATALOG: CatalogItem[] = [
     defaultTitle: 'API Gateway',
     defaultSubtitle: 'TLS, Auth, Rate Limit',
     defaultTech: 'Nginx / Envoy',
-    category: 'network',
+    category: 'system',
   },
   {
     kind: 'service',
@@ -41,7 +41,7 @@ export const COMPONENT_CATALOG: CatalogItem[] = [
     defaultTitle: 'Core Service',
     defaultSubtitle: 'Stateless REST / gRPC',
     defaultTech: 'Go / Node',
-    category: 'compute',
+    category: 'system',
   },
   {
     kind: 'database',
@@ -51,7 +51,7 @@ export const COMPONENT_CATALOG: CatalogItem[] = [
     defaultTitle: 'Primary DB',
     defaultSubtitle: 'Sharded + Read Replicas',
     defaultTech: 'PostgreSQL',
-    category: 'storage',
+    category: 'system',
   },
   {
     kind: 'cache',
@@ -61,7 +61,7 @@ export const COMPONENT_CATALOG: CatalogItem[] = [
     defaultTitle: 'Redis Cache',
     defaultSubtitle: 'LRU · TTL 15m',
     defaultTech: 'Redis Cluster',
-    category: 'storage',
+    category: 'system',
   },
   {
     kind: 'queue',
@@ -71,7 +71,7 @@ export const COMPONENT_CATALOG: CatalogItem[] = [
     defaultTitle: 'Event Stream',
     defaultSubtitle: 'Partitioned Topics',
     defaultTech: 'Kafka',
-    category: 'compute',
+    category: 'system',
   },
   {
     kind: 'cloud',
@@ -84,6 +84,67 @@ export const COMPONENT_CATALOG: CatalogItem[] = [
     defaultCloud: 'AWS',
     category: 'cloud',
   },
+  // Flowchart items
+  {
+    kind: 'flowStart',
+    label: 'Start / End',
+    shortDesc: 'Flowchart terminator pill',
+    shortcut: '1',
+    defaultTitle: 'Start Request',
+    category: 'flowchart',
+  },
+  {
+    kind: 'flowProcess',
+    label: 'Process Step',
+    shortDesc: 'Action, computation, or API step',
+    shortcut: '2',
+    defaultTitle: 'Validate Payload',
+    defaultSubtitle: 'Check auth & schema',
+    category: 'flowchart',
+  },
+  {
+    kind: 'flowDecision',
+    label: 'Decision (If/Else)',
+    shortDesc: 'Branching condition diamond',
+    shortcut: '3',
+    defaultTitle: 'Cache Hit?',
+    category: 'flowchart',
+  },
+  {
+    kind: 'flowData',
+    label: 'Input / Output',
+    shortDesc: 'Data read, response, or payload',
+    shortcut: '4',
+    defaultTitle: 'Return JSON',
+    category: 'flowchart',
+  },
+  {
+    kind: 'flowSubprocess',
+    label: 'Subprocess',
+    shortDesc: 'Reusable sub-flow or module',
+    shortcut: '5',
+    defaultTitle: 'Retry & Backoff',
+    category: 'flowchart',
+  },
+  // Sequence Diagram items
+  {
+    kind: 'seqLifeline',
+    label: 'Sequence Lifeline',
+    shortDesc: 'Actor / Service vertical timeline',
+    shortcut: 'L',
+    defaultTitle: 'API Gateway',
+    defaultSubtitle: 'Service Actor',
+    category: 'sequence',
+  },
+  {
+    kind: 'seqBlock',
+    label: 'Alt / Loop Frame',
+    shortDesc: 'Conditional, loop, or parallel block',
+    shortcut: 'F',
+    defaultTitle: 'alt [cache hit]',
+    category: 'sequence',
+  },
+  // Notes & Boundaries
   {
     kind: 'group',
     label: 'Zone / VPC Box',
@@ -91,15 +152,59 @@ export const COMPONENT_CATALOG: CatalogItem[] = [
     shortcut: 'B',
     defaultTitle: 'VPC / Service Cluster',
     defaultSubtitle: 'us-east-1',
-    category: 'whiteboard',
+    category: 'notes',
   },
   {
     kind: 'textNote',
-    label: 'Whiteboard Note',
-    shortDesc: 'Smooth rich-text card & math scratchpad',
-    shortcut: 'T',
+    label: 'Sticky Note',
+    shortDesc: 'Boxed rich-text card & scratchpad',
+    shortcut: 'N',
     defaultTitle: 'Architecture Note',
-    category: 'whiteboard',
+    category: 'notes',
+  },
+];
+
+export interface NoteQuickPreset {
+  id: string;
+  label: string;
+  shortDesc: string;
+  noteVariant: 'bullets' | 'numbered' | 'heading' | 'paragraph' | 'note';
+  accent: 'amber' | 'indigo' | 'emerald' | 'rose' | 'slate';
+  html: string;
+}
+
+export const NOTE_PRESETS: NoteQuickPreset[] = [
+  {
+    id: 'note-heading',
+    label: 'Heading',
+    shortDesc: 'Direct canvas title (H1 / H2)',
+    noteVariant: 'heading',
+    accent: 'slate',
+    html: '<h2></h2>',
+  },
+  {
+    id: 'note-paragraph',
+    label: 'Paragraph Text',
+    shortDesc: 'Direct freeform text on canvas (T)',
+    noteVariant: 'paragraph',
+    accent: 'slate',
+    html: '<p></p>',
+  },
+  {
+    id: 'note-bullets',
+    label: 'Bullet Points',
+    shortDesc: 'Key design points & takeaways',
+    noteVariant: 'bullets',
+    accent: 'slate',
+    html: '<ul><li><p></p></li></ul>',
+  },
+  {
+    id: 'note-numbered',
+    label: 'Numbered Steps',
+    shortDesc: 'Ordered request flow or checklist',
+    noteVariant: 'numbered',
+    accent: 'indigo',
+    html: '<ol><li><p></p></li></ol>',
   },
 ];
 
@@ -1200,6 +1305,208 @@ export const BOARD_TEMPLATES: TemplateDefinition[] = [
       edges: chatEdges,
       strokes: [],
       designDocHtml: `<h2>Real-Time Chat Architecture</h2><ul><li>WebSocket gateways maintain long-lived connections and register active socket mappings in <strong>Redis</strong>.</li><li><strong>Cassandra</strong> stores immutable message history partitioned by <code>(channel_id, message_id)</code>.</li></ul>`,
+    },
+  },
+  {
+    id: 'auth-sequence',
+    name: 'Auth Sequence Diagram',
+    description: 'Lifelines, sync/async sequence arrows, ALT cache block & notes',
+    snapshot: {
+      version: '1.0.0',
+      title: 'Auth & Token Sequence Flow',
+      nodes: [
+        {
+          id: 'sq-title',
+          type: 'textNoteNode',
+          position: { x: 40, y: 20 },
+          style: { width: 320, height: 96 },
+          data: {
+            kind: 'textNote',
+            accent: 'slate',
+            noteVariant: 'heading',
+            html: '<h2>Login Sequence Diagram</h2><p>Drag horizontal lines between lifeline ports</p>',
+          },
+        },
+        {
+          id: 'sq-block',
+          type: 'sequenceBlockNode',
+          position: { x: 255, y: 244 },
+          zIndex: -1,
+          style: { width: 575, height: 148 },
+          data: {
+            kind: 'seqBlock',
+            blockType: 'ALT',
+            condition: 'valid credentials',
+            accent: 'indigo',
+          },
+        },
+        {
+          id: 'sq-client',
+          type: 'sequenceLifelineNode',
+          position: { x: 50, y: 140 },
+          style: { width: 155, height: 390 },
+          data: { kind: 'seqLifeline', label: 'Web Client', role: 'Actor', accent: 'slate' },
+        },
+        {
+          id: 'sq-gw',
+          type: 'sequenceLifelineNode',
+          position: { x: 280, y: 140 },
+          style: { width: 155, height: 390 },
+          data: { kind: 'seqLifeline', label: 'Auth Service', role: 'API', accent: 'indigo' },
+        },
+        {
+          id: 'sq-db',
+          type: 'sequenceLifelineNode',
+          position: { x: 510, y: 140 },
+          style: { width: 155, height: 390 },
+          data: { kind: 'seqLifeline', label: 'User DB', role: 'Postgres', accent: 'emerald' },
+        },
+        {
+          id: 'sq-redis',
+          type: 'sequenceLifelineNode',
+          position: { x: 740, y: 140 },
+          style: { width: 155, height: 390 },
+          data: { kind: 'seqLifeline', label: 'Session Cache', role: 'Redis', accent: 'amber' },
+        },
+      ],
+      edges: [
+        {
+          id: 'sq-e1',
+          source: 'sq-client',
+          target: 'sq-gw',
+          sourceHandle: 'r-1',
+          targetHandle: 'l-1',
+          type: 'systemEdge',
+          data: { label: '1. POST /login', flowType: 'sync' },
+        },
+        {
+          id: 'sq-e2',
+          source: 'sq-gw',
+          target: 'sq-db',
+          sourceHandle: 'r-2',
+          targetHandle: 'l-2',
+          type: 'systemEdge',
+          data: { label: '2. Verify Hash', flowType: 'sync' },
+        },
+        {
+          id: 'sq-e3',
+          source: 'sq-gw',
+          target: 'sq-redis',
+          sourceHandle: 'r-3',
+          targetHandle: 'l-3',
+          type: 'systemEdge',
+          data: { label: '3. Store Session', flowType: 'async' },
+        },
+        {
+          id: 'sq-e4',
+          source: 'sq-gw',
+          target: 'sq-client',
+          sourceHandle: 'l-4',
+          targetHandle: 'r-4',
+          type: 'systemEdge',
+          data: { label: '4. 200 JWT', flowType: 'replication' },
+        },
+      ],
+      strokes: [],
+      designDocHtml: '<h2>Auth Sequence Flow</h2><ol><li>Client posts credentials to Auth Service.</li><li>Auth verifies salted Argon2 hash against User DB.</li><li>Session token cached in Redis before returning JWT.</li></ol>',
+    },
+  },
+  {
+    id: 'checkout-flowchart',
+    name: 'Order Checkout Flowchart',
+    description: 'Start, Process, Decision diamond & I/O flowchart steps',
+    snapshot: {
+      version: '1.0.0',
+      title: 'Order Checkout Flowchart',
+      nodes: [
+        {
+          id: 'fl-1',
+          type: 'flowNode',
+          position: { x: 320, y: 40 },
+          style: { width: 190, height: 64 },
+          data: { kind: 'flowStart', shape: 'start', label: 'Checkout Triggered', accent: 'emerald' },
+        },
+        {
+          id: 'fl-2',
+          type: 'flowNode',
+          position: { x: 310, y: 150 },
+          style: { width: 210, height: 78 },
+          data: {
+            kind: 'flowProcess',
+            shape: 'process',
+            label: 'Reserve Inventory',
+            subtitle: 'Check Redis stock lock',
+            accent: 'indigo',
+          },
+        },
+        {
+          id: 'fl-3',
+          type: 'flowNode',
+          position: { x: 325, y: 280 },
+          style: { width: 180, height: 120 },
+          data: { kind: 'flowDecision', shape: 'decision', label: 'In Stock?', accent: 'amber' },
+        },
+        {
+          id: 'fl-4',
+          type: 'flowNode',
+          position: { x: 610, y: 308 },
+          style: { width: 190, height: 64 },
+          data: { kind: 'flowData', shape: 'data', label: '409 Out of Stock', accent: 'rose' },
+        },
+        {
+          id: 'fl-5',
+          type: 'flowNode',
+          position: { x: 310, y: 455 },
+          style: { width: 210, height: 78 },
+          data: {
+            kind: 'flowSubprocess',
+            shape: 'subprocess',
+            label: 'Charge Payment Gateway',
+            subtitle: 'Idempotency key',
+            accent: 'indigo',
+          },
+        },
+      ],
+      edges: [
+        {
+          id: 'fl-e1',
+          source: 'fl-1',
+          target: 'fl-2',
+          sourceHandle: 'bottom',
+          targetHandle: 'top',
+          type: 'systemEdge',
+          data: { label: '', flowType: 'off' },
+        },
+        {
+          id: 'fl-e2',
+          source: 'fl-2',
+          target: 'fl-3',
+          sourceHandle: 'bottom',
+          targetHandle: 'top',
+          type: 'systemEdge',
+          data: { label: '', flowType: 'off' },
+        },
+        {
+          id: 'fl-e3',
+          source: 'fl-3',
+          target: 'fl-4',
+          sourceHandle: 'right',
+          targetHandle: 'left',
+          type: 'systemEdge',
+          data: { label: 'No', flowType: 'sync' },
+        },
+        {
+          id: 'fl-e4',
+          source: 'fl-3',
+          target: 'fl-5',
+          sourceHandle: 'bottom',
+          targetHandle: 'top',
+          type: 'systemEdge',
+          data: { label: 'Yes', flowType: 'sync' },
+        },
+      ],
+      strokes: [],
+      designDocHtml: '<h2>Order Checkout Flowchart</h2><ul><li>Inventory lock prevents overselling during flash sales.</li><li>Payment step uses an idempotency key for safe retries.</li></ul>',
     },
   },
   {

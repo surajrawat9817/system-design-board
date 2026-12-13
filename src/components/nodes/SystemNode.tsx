@@ -7,6 +7,7 @@ import {
   Database,
   Layers,
   MonitorSmartphone,
+  RotateCw,
   Search,
   Server,
   ShieldCheck,
@@ -23,7 +24,7 @@ import {
   type CloudProviderTab,
   type ComponentVariantOption,
 } from '../../data/catalog';
-import { useBoardStore } from '../../store/useBoardStore';
+import { selectIsSingleSelection, useBoardStore } from '../../store/useBoardStore';
 import type { ArchNode, ConsistencyMode, SystemNodeData } from '../../types/board';
 import { hasRealCloudIcon } from '../../utils/cloudIconMap';
 import { VARIANT_ICONS } from '../../utils/icons';
@@ -351,9 +352,11 @@ function VariantDropdown({
 export const SystemNode = memo(function SystemNode({ id, data, selected }: NodeProps<ArchNode>) {
   const nodeData = data as SystemNodeData;
   const updateNodeData = useBoardStore((s) => s.updateNodeData);
+  const addSelfLoopEdge = useBoardStore((s) => s.addSelfLoopEdge);
   const deleteSelected = useBoardStore((s) => s.deleteSelected);
   const duplicateSelected = useBoardStore((s) => s.duplicateSelected);
   const commitHistory = useBoardStore((s) => s.commitHistory);
+  const isSingleSelected = useBoardStore(selectIsSingleSelection);
 
   const [editingLabel, setEditingLabel] = useState(false);
   const [draftLabel, setDraftLabel] = useState(nodeData.label);
@@ -479,7 +482,7 @@ export const SystemNode = memo(function SystemNode({ id, data, selected }: NodeP
 
   const floatingToolbar = (
     <NodeToolbar
-      isVisible={selected && !editingLabel}
+      isVisible={selected && isSingleSelected && !editingLabel}
       position={Position.Top}
       offset={8}
       className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/95"
@@ -515,6 +518,15 @@ export const SystemNode = memo(function SystemNode({ id, data, selected }: NodeP
       </button>
 
       <div className="h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+
+      <button
+        type="button"
+        onClick={() => addSelfLoopEdge(id, 'right', 'bottom')}
+        className="rounded-lg p-1 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+        title="Add self-connect loop"
+      >
+        <RotateCw className="h-3.5 w-3.5" />
+      </button>
 
       <button
         type="button"

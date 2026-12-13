@@ -76,6 +76,7 @@ export interface TextNoteData extends Record<string, unknown> {
   html: string;
   accent: NoteAccent;
   noteVariant?: 'note' | 'bullets' | 'numbered' | 'heading' | 'paragraph';
+  fontSize?: number;
   autoFocus?: boolean;
 }
 

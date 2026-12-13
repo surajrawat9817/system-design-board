@@ -10,14 +10,20 @@ import {
   Heading2,
   List,
   ListOrdered,
+  Minus,
   Pencil,
   Pilcrow,
+  Plus,
   StickyNote,
   Trash2,
 } from 'lucide-react';
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { selectIsSingleSelection, useBoardStore } from '../../store/useBoardStore';
 import type { ArchNode, NoteAccent, TextNoteData } from '../../types/board';
+
+const FONT_SIZE_PRESETS = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 56, 64, 72];
+const MIN_FONT_SIZE = 10;
+const MAX_FONT_SIZE = 72;
 
 const ACCENT_STYLES: Record<NoteAccent, string> = {
   amber: 'border-amber-300/90 bg-amber-50/95 dark:border-amber-500/40 dark:bg-amber-950/40',
@@ -42,14 +48,20 @@ export const TextNoteNode = memo(function TextNoteNode({
 }: NodeProps<ArchNode>) {
   const noteData = data as TextNoteData;
   const updateNodeData = useBoardStore((s) => s.updateNodeData);
+  const growNodeHeight = useBoardStore((s) => s.growNodeHeight);
+  const commitHistory = useBoardStore((s) => s.commitHistory);
   const duplicateSelected = useBoardStore((s) => s.duplicateSelected);
   const deleteSelected = useBoardStore((s) => s.deleteSelected);
   const isSingleSelected = useBoardStore(selectIsSingleSelection);
 
   const [isEditing, setIsEditing] = useState(() => Boolean(noteData.autoFocus));
+  const [sizeMenuOpen, setSizeMenuOpen] = useState(false);
+  const contentWrapRef = useRef<HTMLDivElement>(null);
+  const sizeControlRef = useRef<HTMLDivElement>(null);
 
   const variant = noteData.noteVariant ?? 'note';
   const isDirectText = variant === 'heading' || variant === 'paragraph';
+  const fontSize = noteData.fontSize ?? (isDirectText ? 14 : 13);
 
   const placeholderText =
     variant === 'heading'
@@ -75,8 +87,8 @@ export const TextNoteNode = memo(function TextNoteNode({
       attributes: {
         class: `tiptap-editor leading-relaxed min-h-[28px] ${
           isDirectText
-            ? `${DIRECT_TEXT_COLOR[noteData.accent ?? 'slate']} text-sm`
-            : 'text-[13px] text-slate-800 dark:text-slate-100 min-h-[56px]'
+            ? DIRECT_TEXT_COLOR[noteData.accent ?? 'slate']
+            : 'text-slate-800 dark:text-slate-100 min-h-[56px]'
         }`,
       },
     },
@@ -105,6 +117,42 @@ export const TextNoteNode = memo(function TextNoteNode({
       editor.commands.setContent(noteData.html, { emitUpdate: false });
     }
   }, [editor, noteData.html, isEditing]);
+
+  useEffect(() => {
+    if (!sizeMenuOpen) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (sizeControlRef.current && !sizeControlRef.current.contains(e.target as Node)) {
+        setSizeMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    return () => window.removeEventListener('pointerdown', handleOutside);
+  }, [sizeMenuOpen]);
+
+  const applyFontSize = (nextSize: number) => {
+    const clamped = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, nextSize));
+    setSizeMenuOpen(false);
+    if (clamped === fontSize) return;
+    commitHistory();
+    updateNodeData(id, { fontSize: clamped });
+    if (clamped > fontSize) {
+      requestAnimationFrame(() => {
+        const el = contentWrapRef.current;
+        if (el && el.scrollHeight > el.clientHeight + 2) {
+          growNodeHeight(id, el.scrollHeight - el.clientHeight + 4);
+        }
+      });
+    }
+  };
+
+  const stepFontSize = (direction: -1 | 1) => {
+    const next =
+      direction === 1
+        ? (FONT_SIZE_PRESETS.find((p) => p > fontSize) ?? Math.min(MAX_FONT_SIZE, fontSize + 4))
+        : ([...FONT_SIZE_PRESETS].reverse().find((p) => p < fontSize) ??
+          Math.max(MIN_FONT_SIZE, fontSize - 2));
+    applyFontSize(next);
+  };
 
   const toggleCardStyle = () => {
     updateNodeData(id, {
@@ -233,6 +281,57 @@ export const TextNoteNode = memo(function TextNoteNode({
               <Code className="h-3.5 w-3.5" />
             </button>
             <div className="mx-0.5 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+            <div
+              ref={sizeControlRef}
+              className="relative flex items-center gap-0.5 rounded-lg bg-slate-100/80 px-0.5 py-0.5 dark:bg-slate-800/80"
+            >
+              <button
+                type="button"
+                onClick={() => stepFontSize(-1)}
+                disabled={fontSize <= MIN_FONT_SIZE}
+                className="rounded p-0.5 text-slate-600 transition hover:bg-white disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-700"
+                title="Decrease font size"
+              >
+                <Minus className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSizeMenuOpen((o) => !o)}
+                className="min-w-[34px] rounded px-1 py-0.5 text-center font-mono text-[11px] font-semibold text-slate-700 transition hover:bg-white dark:text-slate-200 dark:hover:bg-slate-700"
+                title="Choose font size"
+              >
+                {fontSize}px
+              </button>
+              <button
+                type="button"
+                onClick={() => stepFontSize(1)}
+                disabled={fontSize >= MAX_FONT_SIZE}
+                className="rounded p-0.5 text-slate-600 transition hover:bg-white disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-700"
+                title="Increase font size"
+              >
+                <Plus className="h-3 w-3" />
+              </button>
+
+              {sizeMenuOpen && (selected || isEditing) && (
+                <div className="absolute left-1/2 top-full z-50 mt-1.5 grid w-36 -translate-x-1/2 grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                  {FONT_SIZE_PRESETS.map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => applyFontSize(sz)}
+                      className={`rounded-md px-1.5 py-1 font-mono text-[11px] font-medium transition ${
+                        fontSize === sz
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="mx-0.5 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
           </>
         )}
 
@@ -317,6 +416,8 @@ export const TextNoteNode = memo(function TextNoteNode({
 
       {/* Smooth Rich Text Content */}
       <div
+        ref={contentWrapRef}
+        style={{ fontSize: `${fontSize}px` }}
         className={`flex-1 overflow-auto ${isDirectText ? 'px-2.5 py-1.5' : 'px-3 py-2'} ${
           isEditing ? 'nodrag nowheel cursor-text' : 'cursor-grab'
         }`}

@@ -1,6 +1,7 @@
 import {
   Background,
   BackgroundVariant,
+  ConnectionLineType,
   ConnectionMode,
   Controls,
   MarkerType,
@@ -13,7 +14,7 @@ import {
 import { Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { COMPONENT_CATALOG, INK_COLORS } from '../../data/catalog';
-import { useBoardStore } from '../../store/useBoardStore';
+import { useBoardStore, type ViewportBounds } from '../../store/useBoardStore';
 import type { ComponentKind, PlacementPreset } from '../../types/board';
 import { EdgePortalContext } from '../edges/EdgePortalContext';
 import { SystemEdge } from '../edges/SystemEdge';
@@ -63,6 +64,9 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
   const undo = useBoardStore((s) => s.undo);
   const redo = useBoardStore((s) => s.redo);
   const duplicateSelected = useBoardStore((s) => s.duplicateSelected);
+  const copySelected = useBoardStore((s) => s.copySelected);
+  const cutSelected = useBoardStore((s) => s.cutSelected);
+  const pasteClipboard = useBoardStore((s) => s.pasteClipboard);
   const deleteSelected = useBoardStore((s) => s.deleteSelected);
   const nudgeSelected = useBoardStore((s) => s.nudgeSelected);
   const inkColor = useBoardStore((s) => s.inkColor);
@@ -71,6 +75,8 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
   const setInkSize = useBoardStore((s) => s.setInkSize);
   const strokes = useBoardStore((s) => s.strokes);
   const clearStrokes = useBoardStore((s) => s.clearStrokes);
+  const isCodeModalOpen = useBoardStore((s) => s.isCodeModalOpen);
+  const isShortcutsOpen = useBoardStore((s) => s.isShortcutsOpen);
   const setShortcutsOpen = useBoardStore((s) => s.setShortcutsOpen);
 
   // Global keyboard shortcuts (disabled while typing inside inputs or Tiptap)
@@ -82,7 +88,8 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
-          target.isContentEditable);
+          target.isContentEditable ||
+          Boolean(target.closest('[contenteditable="true"]')));
 
       if (e.key === 'Escape') {
         setToolMode({ type: 'select' });
@@ -91,21 +98,56 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
         return;
       }
 
-      if (isEditingText) return;
+      if (isEditingText || isCodeModalOpen || isShortcutsOpen) return;
 
-      const meta = e.metaKey || e.ctrlKey;
-      if (meta && e.key.toLowerCase() === 'z') {
+      const meta = (e.metaKey || e.ctrlKey) && !e.altKey;
+      const lower = e.key.toLowerCase();
+      if (meta && lower === 'z') {
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
         return;
       }
-      if (meta && e.key.toLowerCase() === 'y') {
+      if (meta && lower === 'y') {
         e.preventDefault();
         redo();
         return;
       }
-      if (meta && e.key.toLowerCase() === 'd') {
+      if (meta && lower === 'c') {
+        const hasDomSelection = Boolean(window.getSelection()?.toString());
+        if (hasDomSelection && !target?.closest('.react-flow')) {
+          return;
+        }
+        if (copySelected()) {
+          e.preventDefault();
+        }
+        return;
+      }
+      if (meta && lower === 'x') {
+        if (cutSelected()) {
+          e.preventDefault();
+        }
+        return;
+      }
+      if (meta && lower === 'v') {
+        const rect = boardRef.current?.getBoundingClientRect();
+        let viewportBounds: ViewportBounds | undefined;
+        if (rect && rect.width > 0 && rect.height > 0) {
+          const topLeft = screenToFlowPosition({ x: rect.left, y: rect.top });
+          const bottomRight = screenToFlowPosition({ x: rect.right, y: rect.bottom });
+          viewportBounds = {
+            minX: topLeft.x,
+            minY: topLeft.y,
+            maxX: bottomRight.x,
+            maxY: bottomRight.y,
+          };
+        }
+        if (pasteClipboard(viewportBounds)) {
+          e.preventDefault();
+        }
+        return;
+      }
+      if (meta && lower === 'd') {
         e.preventDefault();
         duplicateSelected();
         return;
@@ -143,9 +185,8 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
         return;
       }
 
-      if (meta || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      const lower = e.key.toLowerCase();
       if (lower === 'v') setToolMode({ type: 'select' });
       else if (lower === 'h') setToolMode({ type: 'pan' });
       else if (lower === 't') {
@@ -173,7 +214,23 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [deleteSelected, duplicateSelected, nudgeSelected, redo, setEditingEdgeId, setShortcutsOpen, setToolMode, undo]);
+  }, [
+    boardRef,
+    copySelected,
+    cutSelected,
+    deleteSelected,
+    duplicateSelected,
+    isCodeModalOpen,
+    isShortcutsOpen,
+    nudgeSelected,
+    pasteClipboard,
+    redo,
+    screenToFlowPosition,
+    setEditingEdgeId,
+    setShortcutsOpen,
+    setToolMode,
+    undo,
+  ]);
 
   const handlePaneClick = useCallback(
     (e: React.MouseEvent) => {
@@ -338,7 +395,10 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
           onConnect={onConnect}
           onReconnect={onReconnect}
           edgesReconnectable={!isDrawOrErase}
-          reconnectRadius={20}
+          reconnectRadius={24}
+          connectionRadius={36}
+          connectionLineType={ConnectionLineType.SmoothStep}
+          connectionLineStyle={{ stroke: '#6366f1', strokeWidth: 2 }}
           onNodeDragStart={() => commitHistory()}
           onNodeClick={(e, node) => {
             if (

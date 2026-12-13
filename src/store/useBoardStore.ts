@@ -32,6 +32,20 @@ interface HistoryEntry {
   strokes: InkStroke[];
 }
 
+interface ClipboardPayload {
+  nodes: ArchNode[];
+  edges: ArchEdge[];
+  pasteCount: number;
+  fromCut: boolean;
+}
+
+export interface ViewportBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
 interface BoardState {
   title: string;
   nodes: ArchNode[];
@@ -52,6 +66,7 @@ interface BoardState {
   isShortcutsOpen: boolean;
   past: HistoryEntry[];
   future: HistoryEntry[];
+  clipboard: ClipboardPayload | null;
 
   setTitle: (title: string) => void;
   setTheme: (theme: ThemeMode) => void;
@@ -86,10 +101,14 @@ interface BoardState {
     preset?: PlacementPreset
   ) => string;
   updateNodeData: (id: string, patch: Partial<ArchNodeData>) => void;
+  growNodeHeight: (id: string, deltaHeight: number) => void;
   extendLifelines: (targetId: string | 'all', deltaHeight: number) => void;
   updateEdgeData: (id: string, patch: Partial<SystemEdgeData>) => void;
   deleteSelected: () => void;
   duplicateSelected: () => void;
+  copySelected: () => boolean;
+  cutSelected: () => boolean;
+  pasteClipboard: (viewportBounds?: ViewportBounds) => boolean;
   nudgeSelected: (dx: number, dy: number) => void;
 
   addStroke: (stroke: InkStroke) => void;
@@ -110,6 +129,129 @@ function cloneHistory(nodes: ArchNode[], edges: ArchEdge[], strokes: InkStroke[]
     nodes: structuredClone(nodes),
     edges: structuredClone(edges),
     strokes: structuredClone(strokes),
+  };
+}
+
+function getSelectedSubgraph(
+  nodes: ArchNode[],
+  edges: ArchEdge[]
+): { selectedNodes: ArchNode[]; internalEdges: ArchEdge[]; selectedIds: Set<string> } | null {
+  const selectedNodes = nodes.filter((n) => n.selected);
+  if (selectedNodes.length === 0) return null;
+  const selectedIds = new Set(selectedNodes.map((n) => n.id));
+  const internalEdges = edges.filter(
+    (e) => selectedIds.has(e.source) && selectedIds.has(e.target)
+  );
+  return { selectedNodes, internalEdges, selectedIds };
+}
+
+function appendClonedSelection(
+  nodes: ArchNode[],
+  edges: ArchEdge[],
+  clonedNodes: ArchNode[],
+  clonedEdges: ArchEdge[]
+) {
+  return {
+    nodes: [...nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), ...clonedNodes],
+    edges: [...edges.map((e) => (e.selected ? { ...e, selected: false } : e)), ...clonedEdges],
+    selectedNodeId: clonedNodes[0]?.id ?? null,
+    selectedEdgeId: null,
+  };
+}
+
+/**
+ * Clones a selection of nodes and any internal edges connecting them,
+ * assigning fresh IDs, remapping parent/edge references, and offsetting positions.
+ */
+function cloneElements(
+  sourceNodes: ArchNode[],
+  sourceEdges: ArchEdge[],
+  dx: number,
+  dy: number,
+  idPrefix: string
+): { clonedNodes: ArchNode[]; clonedEdges: ArchEdge[] } {
+  const idMap = new Map<string, string>();
+  for (const n of sourceNodes) {
+    idMap.set(n.id, makeId(idPrefix));
+  }
+
+  const clonedNodes: ArchNode[] = sourceNodes.map((n) => {
+    const copy = structuredClone(n);
+    copy.id = idMap.get(n.id)!;
+    const hasCopiedParent = Boolean(copy.parentId && idMap.has(copy.parentId));
+    if (copy.parentId) {
+      if (hasCopiedParent) {
+        copy.parentId = idMap.get(copy.parentId);
+      } else {
+        delete copy.parentId;
+      }
+    }
+    if (!hasCopiedParent) {
+      copy.position = { x: copy.position.x + dx, y: copy.position.y + dy };
+    }
+    if (copy.data.kind === 'textNote') {
+      copy.data.autoFocus = false;
+    }
+    copy.selected = true;
+    return copy;
+  });
+
+  const clonedEdges: ArchEdge[] = sourceEdges
+    .filter((e) => idMap.has(e.source) && idMap.has(e.target))
+    .map((e) => {
+      const copy = structuredClone(e);
+      copy.id = makeId('edge');
+      copy.source = idMap.get(e.source)!;
+      copy.target = idMap.get(e.target)!;
+      copy.selected = false;
+      return copy;
+    });
+
+  return { clonedNodes, clonedEdges };
+}
+
+function computePasteOffset(
+  clipboard: ClipboardPayload,
+  viewportBounds?: ViewportBounds
+): { dx: number; dy: number } {
+  const step = 36;
+  const nextCount = clipboard.pasteCount + 1;
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const n of clipboard.nodes) {
+    const w =
+      n.measured?.width ?? (typeof n.style?.width === 'number' ? n.style.width : n.width ?? 228);
+    const h =
+      n.measured?.height ?? (typeof n.style?.height === 'number' ? n.style.height : n.height ?? 100);
+    minX = Math.min(minX, n.position.x);
+    minY = Math.min(minY, n.position.y);
+    maxX = Math.max(maxX, n.position.x + w);
+    maxY = Math.max(maxY, n.position.y + h);
+  }
+
+  const intersectsViewport =
+    !viewportBounds ||
+    (maxX >= viewportBounds.minX &&
+      minX <= viewportBounds.maxX &&
+      maxY >= viewportBounds.minY &&
+      minY <= viewportBounds.maxY);
+
+  if (intersectsViewport) {
+    const multiplier = clipboard.fromCut ? clipboard.pasteCount : nextCount;
+    return { dx: step * multiplier, dy: step * multiplier };
+  }
+
+  const boxCx = (minX + maxX) / 2;
+  const boxCy = (minY + maxY) / 2;
+  const viewCx = (viewportBounds.minX + viewportBounds.maxX) / 2;
+  const viewCy = (viewportBounds.minY + viewportBounds.maxY) / 2;
+  const cascade = step * (nextCount - 1);
+  return {
+    dx: Math.round(viewCx - boxCx + cascade),
+    dy: Math.round(viewCy - boxCy + cascade),
   };
 }
 
@@ -313,6 +455,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   isShortcutsOpen: false,
   past: [],
   future: [],
+  clipboard: null,
 
   setTitle: (title) => {
     set({ title });
@@ -524,6 +667,25 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     persistBoard(get());
   },
 
+  growNodeHeight: (id, deltaHeight) => {
+    if (deltaHeight <= 0) return;
+    const nextNodes = get().nodes.map((node) => {
+      if (node.id !== id) return node;
+      const currentH =
+        typeof node.style?.height === 'number'
+          ? node.style.height
+          : (node.height ?? 96);
+      const nextH = Math.ceil(currentH + deltaHeight);
+      return {
+        ...node,
+        height: nextH,
+        style: { ...node.style, height: nextH },
+      };
+    });
+    set({ nodes: nextNodes });
+    persistBoard(get());
+  },
+
   extendLifelines: (targetId, deltaHeight) => {
     get().commitHistory();
     const nextNodes = get().nodes.map((node) => {
@@ -588,29 +750,84 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   },
 
   duplicateSelected: () => {
-    const { nodes } = get();
-    const selected = nodes.filter((n) => n.selected);
-    if (selected.length === 0) return;
+    const { nodes, edges } = get();
+    const selection = getSelectedSubgraph(nodes, edges);
+    if (!selection) return;
 
     get().commitHistory();
-    const idMap = new Map<string, string>();
-    const clones: ArchNode[] = selected.map((n) => {
-      const newId = makeId('dup');
-      idMap.set(n.id, newId);
-      return {
-        ...structuredClone(n),
-        id: newId,
-        position: { x: n.position.x + 36, y: n.position.y + 36 },
-        selected: true,
-      };
-    });
+    const { clonedNodes, clonedEdges } = cloneElements(
+      selection.selectedNodes,
+      selection.internalEdges,
+      36,
+      36,
+      'dup'
+    );
 
-    const unselectedExisting = nodes.map((n) => ({ ...n, selected: false }));
+    set(appendClonedSelection(nodes, edges, clonedNodes, clonedEdges));
+    persistBoard(get());
+  },
+
+  copySelected: () => {
+    const { nodes, edges } = get();
+    const selection = getSelectedSubgraph(nodes, edges);
+    if (!selection) return false;
+
     set({
-      nodes: [...unselectedExisting, ...clones],
-      selectedNodeId: clones[0]?.id ?? null,
+      clipboard: {
+        nodes: structuredClone(selection.selectedNodes),
+        edges: structuredClone(selection.internalEdges),
+        pasteCount: 0,
+        fromCut: false,
+      },
+    });
+    return true;
+  },
+
+  cutSelected: () => {
+    const { nodes, edges } = get();
+    const selection = getSelectedSubgraph(nodes, edges);
+    if (!selection) return false;
+
+    const { selectedNodes, internalEdges, selectedIds } = selection;
+    get().commitHistory();
+    set({
+      clipboard: {
+        nodes: structuredClone(selectedNodes),
+        edges: structuredClone(internalEdges),
+        pasteCount: 0,
+        fromCut: true,
+      },
+      nodes: nodes.filter((n) => !selectedIds.has(n.id)),
+      edges: edges.filter((e) => !selectedIds.has(e.source) && !selectedIds.has(e.target)),
+      selectedNodeId: null,
+      selectedEdgeId: null,
     });
     persistBoard(get());
+    return true;
+  },
+
+  pasteClipboard: (viewportBounds) => {
+    const { clipboard, nodes, edges } = get();
+    if (!clipboard || clipboard.nodes.length === 0) return false;
+
+    get().commitHistory();
+    const nextCount = clipboard.pasteCount + 1;
+    const { dx, dy } = computePasteOffset(clipboard, viewportBounds);
+    const { clonedNodes, clonedEdges } = cloneElements(
+      clipboard.nodes,
+      clipboard.edges,
+      dx,
+      dy,
+      'paste'
+    );
+
+    set({
+      clipboard: { ...clipboard, pasteCount: nextCount },
+      ...appendClonedSelection(nodes, edges, clonedNodes, clonedEdges),
+      toolMode: { type: 'select' },
+    });
+    persistBoard(get());
+    return true;
   },
 
   nudgeSelected: (dx, dy) => {

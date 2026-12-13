@@ -21,7 +21,7 @@ import {
 } from '../../data/catalog';
 import { useBoardStore } from '../../store/useBoardStore';
 import type { ComponentKind, PlacementPreset } from '../../types/board';
-import { VARIANT_ICONS } from '../../utils/icons';
+import { CloudProviderGlyph, CloudServiceGlyph } from '../icons/CloudGlyphs';
 
 const ICONS: Record<ComponentKind, typeof Cpu> = {
   client: MonitorSmartphone,
@@ -232,13 +232,14 @@ export function ComponentDock() {
                   key={tab}
                   type="button"
                   onClick={() => setCloudTab(tab)}
-                  className={`rounded-md py-1 text-[11px] font-semibold transition ${
+                  className={`flex items-center justify-center gap-1 rounded-md py-1 text-[11px] font-semibold transition ${
                     cloudTab === tab
                       ? 'bg-white text-indigo-600 shadow-2xs dark:bg-slate-700 dark:text-indigo-300'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
                   }`}
                 >
-                  {tab}
+                  <CloudProviderGlyph provider={tab} className="h-3 w-3 shrink-0" />
+                  <span>{tab}</span>
                 </button>
               ))}
             </div>
@@ -247,7 +248,6 @@ export function ComponentDock() {
           {visibleCloudPresets.length > 0 ? (
             <div className="space-y-1">
               {visibleCloudPresets.map((opt) => {
-                const CloudIcon = VARIANT_ICONS[opt.iconKey] ?? Cloud;
                 const isActive =
                   toolMode.type === 'place' &&
                   toolMode.kind === 'cloud' &&
@@ -269,12 +269,8 @@ export function ComponentDock() {
                         : 'border-transparent hover:border-slate-200 hover:bg-slate-50 dark:hover:border-slate-800 dark:hover:bg-slate-800/60'
                     }`}
                   >
-                    <div
-                      className={`flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-md ${
-                        PROVIDER_BADGE_STYLE[opt.provider]
-                      }`}
-                    >
-                      <CloudIcon className="h-3.5 w-3.5" />
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white p-1 shadow-2xs dark:border-slate-700 dark:bg-slate-800">
+                      <CloudServiceGlyph variant={opt.id} cloudBadge={opt.provider} className="h-4.5 w-4.5" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">

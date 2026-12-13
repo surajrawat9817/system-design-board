@@ -191,7 +191,7 @@ export function createNodeForKind(
     position: { x: position.x - 105, y: position.y - 45 },
     data: {
       kind,
-      variant: preset?.variant,
+      variant: preset?.variant ?? (kind === 'cloud' ? 'aws-lambda' : undefined),
       label: preset?.label ?? catalogItem?.defaultTitle ?? 'Component',
       subtitle: preset?.subtitle ?? catalogItem?.defaultSubtitle ?? '',
       techBadge: preset?.techBadge ?? catalogItem?.defaultTech ?? '',

@@ -17,14 +17,18 @@ import type {
   EdgeFlowType,
   InkStroke,
   PlacementPreset,
+  SavedBoardEntry,
   SystemEdgeData,
   ThemeMode,
   ToolMode,
 } from '../types/board';
 
 const STORAGE_KEY = 'archcraft_board_v1';
+const SAVED_BOARDS_KEY = 'archcraft_saved_boards_v1';
+const ACTIVE_BOARD_KEY = 'archcraft_active_board_id_v1';
 const THEME_KEY = 'archcraft_theme_v1';
 const MAX_HISTORY = 40;
+const MAX_SAVED_BOARDS = 50;
 
 interface HistoryEntry {
   nodes: ArchNode[];
@@ -64,6 +68,9 @@ interface BoardState {
   isDocOpen: boolean;
   isCodeModalOpen: boolean;
   isShortcutsOpen: boolean;
+  isHistoryOpen: boolean;
+  activeBoardId: string;
+  savedBoards: SavedBoardEntry[];
   past: HistoryEntry[];
   future: HistoryEntry[];
   clipboard: ClipboardPayload | null;
@@ -79,6 +86,7 @@ interface BoardState {
   setDocOpen: (open: boolean) => void;
   setCodeModalOpen: (open: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
+  setHistoryOpen: (open: boolean) => void;
   setDesignDocHtml: (html: string) => void;
   setSelection: (nodeId: string | null, edgeId: string | null) => void;
   setEditingEdgeId: (id: string | null) => void;
@@ -116,6 +124,11 @@ interface BoardState {
   clearStrokes: () => void;
 
   loadSnapshot: (snapshot: BoardSnapshot) => void;
+  openSharedBoard: (snapshot: BoardSnapshot) => void;
+  createNewBoard: () => void;
+  openSavedBoard: (id: string) => void;
+  duplicateSavedBoard: (id: string) => void;
+  deleteSavedBoard: (id: string) => void;
   mergeDiagramElements: (nodes: ArchNode[], edges: ArchEdge[]) => void;
   exportSnapshot: () => BoardSnapshot;
 }
@@ -270,6 +283,71 @@ function loadInitialBoard(): BoardSnapshot {
   return structuredClone(BOARD_TEMPLATES[0].snapshot);
 }
 
+function loadSavedBoardsFromStorage(): SavedBoardEntry[] {
+  try {
+    const raw = localStorage.getItem(SAVED_BOARDS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as SavedBoardEntry[];
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
+          (entry) =>
+            entry &&
+            typeof entry.id === 'string' &&
+            entry.snapshot &&
+            Array.isArray(entry.snapshot.nodes) &&
+            Array.isArray(entry.snapshot.edges)
+        );
+      }
+    }
+  } catch {
+    // Ignore storage parse error
+  }
+  return [];
+}
+
+function writeSavedBoardsToStorage(entries: SavedBoardEntry[], activeId: string) {
+  try {
+    localStorage.setItem(SAVED_BOARDS_KEY, JSON.stringify(entries.slice(0, MAX_SAVED_BOARDS)));
+    localStorage.setItem(ACTIVE_BOARD_KEY, activeId);
+  } catch {
+    // Ignore quota/storage errors
+  }
+}
+
+function loadInitialWorkspace(): { activeBoardId: string; savedBoards: SavedBoardEntry[]; active: BoardSnapshot } {
+  const existing = loadSavedBoardsFromStorage();
+  if (existing.length > 0) {
+    let preferredId: string | null = null;
+    try {
+      preferredId = localStorage.getItem(ACTIVE_BOARD_KEY);
+    } catch {
+      preferredId = null;
+    }
+    const activeEntry = existing.find((b) => b.id === preferredId) ?? existing[0];
+    return {
+      activeBoardId: activeEntry.id,
+      savedBoards: existing,
+      active: activeEntry.snapshot,
+    };
+  }
+
+  const initial = loadInitialBoard();
+  const now = Date.now();
+  const entry: SavedBoardEntry = {
+    id: makeId('board'),
+    title: initial.title || 'Untitled System Design',
+    createdAt: now,
+    updatedAt: now,
+    snapshot: initial,
+  };
+  writeSavedBoardsToStorage([entry], entry.id);
+  return {
+    activeBoardId: entry.id,
+    savedBoards: [entry],
+    active: initial,
+  };
+}
+
 function loadInitialTheme(): ThemeMode {
   try {
     const t = localStorage.getItem(THEME_KEY);
@@ -280,7 +358,9 @@ function loadInitialTheme(): ThemeMode {
   return 'light';
 }
 
-function persistBoard(state: Pick<BoardState, 'title' | 'nodes' | 'edges' | 'strokes' | 'designDocHtml'>) {
+function persistBoard(
+  state: Pick<BoardState, 'activeBoardId' | 'title' | 'nodes' | 'edges' | 'strokes' | 'designDocHtml'>
+) {
   try {
     const payload: BoardSnapshot = {
       version: '1.0.0',
@@ -291,6 +371,22 @@ function persistBoard(state: Pick<BoardState, 'title' | 'nodes' | 'edges' | 'str
       designDocHtml: state.designDocHtml,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+
+    const existing = loadSavedBoardsFromStorage();
+    const now = Date.now();
+    const idx = existing.findIndex((b) => b.id === state.activeBoardId);
+    const updatedEntry: SavedBoardEntry = {
+      id: state.activeBoardId,
+      title: payload.title || 'Untitled System Design',
+      createdAt: idx >= 0 ? existing[idx].createdAt : now,
+      updatedAt: now,
+      snapshot: payload,
+    };
+    const nextEntries =
+      idx >= 0
+        ? [updatedEntry, ...existing.filter((b) => b.id !== state.activeBoardId)]
+        : [updatedEntry, ...existing];
+    writeSavedBoardsToStorage(nextEntries, state.activeBoardId);
   } catch {
     // Ignore quota/storage errors
   }
@@ -432,7 +528,8 @@ export function createNodeForKind(
   };
 }
 
-const initialBoard = loadInitialBoard();
+const initialWorkspace = loadInitialWorkspace();
+const initialBoard = initialWorkspace.active;
 const initialTheme = loadInitialTheme();
 
 export const useBoardStore = create<BoardState>((set, get) => ({
@@ -453,6 +550,9 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   isDocOpen: false,
   isCodeModalOpen: false,
   isShortcutsOpen: false,
+  isHistoryOpen: false,
+  activeBoardId: initialWorkspace.activeBoardId,
+  savedBoards: initialWorkspace.savedBoards,
   past: [],
   future: [],
   clipboard: null,
@@ -484,6 +584,13 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   setDocOpen: (isDocOpen) => set({ isDocOpen }),
   setCodeModalOpen: (isCodeModalOpen) => set({ isCodeModalOpen }),
   setShortcutsOpen: (isShortcutsOpen) => set({ isShortcutsOpen }),
+  setHistoryOpen: (isHistoryOpen) => {
+    if (isHistoryOpen) {
+      set({ isHistoryOpen: true, savedBoards: loadSavedBoardsFromStorage() });
+    } else {
+      set({ isHistoryOpen: false });
+    }
+  },
 
   setDesignDocHtml: (designDocHtml) => {
     set({ designDocHtml });
@@ -872,9 +979,231 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       designDocHtml: snapshot.designDocHtml ?? '',
       selectedNodeId: null,
       selectedEdgeId: null,
+      editingEdgeId: null,
       toolMode: { type: 'select' },
     });
     persistBoard(get());
+  },
+
+  openSharedBoard: (snapshot) => {
+    const id = makeId('board');
+    const now = Date.now();
+    const cleanSnapshot: BoardSnapshot = {
+      version: snapshot.version || '1.0.0',
+      title: snapshot.title || 'Shared System Design',
+      nodes: structuredClone(snapshot.nodes),
+      edges: structuredClone(snapshot.edges),
+      strokes: structuredClone(snapshot.strokes ?? []),
+      designDocHtml: snapshot.designDocHtml ?? '',
+    };
+    const newEntry: SavedBoardEntry = {
+      id,
+      title: cleanSnapshot.title,
+      createdAt: now,
+      updatedAt: now,
+      snapshot: cleanSnapshot,
+    };
+    const existing = loadSavedBoardsFromStorage();
+    const nextBoards = [newEntry, ...existing].slice(0, MAX_SAVED_BOARDS);
+    writeSavedBoardsToStorage(nextBoards, id);
+    set({
+      activeBoardId: id,
+      savedBoards: nextBoards,
+      title: cleanSnapshot.title,
+      nodes: cleanSnapshot.nodes,
+      edges: cleanSnapshot.edges,
+      strokes: cleanSnapshot.strokes,
+      designDocHtml: cleanSnapshot.designDocHtml,
+      selectedNodeId: null,
+      selectedEdgeId: null,
+      editingEdgeId: null,
+      past: [],
+      future: [],
+      toolMode: { type: 'select' },
+    });
+    persistBoard(get());
+  },
+
+  createNewBoard: () => {
+    persistBoard(get());
+    const id = makeId('board');
+    const now = Date.now();
+    const blank: BoardSnapshot = {
+      version: '1.0.0',
+      title: 'Untitled System Design',
+      nodes: [],
+      edges: [],
+      strokes: [],
+      designDocHtml: '',
+    };
+    const newEntry: SavedBoardEntry = {
+      id,
+      title: blank.title,
+      createdAt: now,
+      updatedAt: now,
+      snapshot: blank,
+    };
+    const existing = loadSavedBoardsFromStorage();
+    const nextBoards = [newEntry, ...existing].slice(0, MAX_SAVED_BOARDS);
+    writeSavedBoardsToStorage(nextBoards, id);
+    set({
+      activeBoardId: id,
+      savedBoards: nextBoards,
+      title: blank.title,
+      nodes: [],
+      edges: [],
+      strokes: [],
+      designDocHtml: '',
+      selectedNodeId: null,
+      selectedEdgeId: null,
+      editingEdgeId: null,
+      past: [],
+      future: [],
+      isHistoryOpen: false,
+      toolMode: { type: 'select' },
+    });
+    persistBoard(get());
+  },
+
+  openSavedBoard: (id) => {
+    persistBoard(get());
+    const boards = loadSavedBoardsFromStorage();
+    const target = boards.find((b) => b.id === id);
+    if (!target) return;
+
+    const snap = structuredClone(target.snapshot);
+    writeSavedBoardsToStorage(boards, target.id);
+    set({
+      activeBoardId: target.id,
+      savedBoards: boards,
+      title: snap.title || 'Untitled System Design',
+      nodes: snap.nodes,
+      edges: snap.edges,
+      strokes: snap.strokes ?? [],
+      designDocHtml: snap.designDocHtml ?? '',
+      selectedNodeId: null,
+      selectedEdgeId: null,
+      editingEdgeId: null,
+      past: [],
+      future: [],
+      isHistoryOpen: false,
+      toolMode: { type: 'select' },
+    });
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(snap));
+    } catch {
+      // Ignore
+    }
+  },
+
+  duplicateSavedBoard: (id) => {
+    persistBoard(get());
+    const boards = loadSavedBoardsFromStorage();
+    const source = boards.find((b) => b.id === id);
+    if (!source) return;
+
+    const newId = makeId('board');
+    const now = Date.now();
+    const snap = structuredClone(source.snapshot);
+    snap.title = `${snap.title || 'Untitled System Design'} (Copy)`;
+    const copyEntry: SavedBoardEntry = {
+      id: newId,
+      title: snap.title,
+      createdAt: now,
+      updatedAt: now,
+      snapshot: snap,
+    };
+    const nextBoards = [copyEntry, ...boards].slice(0, MAX_SAVED_BOARDS);
+    writeSavedBoardsToStorage(nextBoards, newId);
+    set({
+      activeBoardId: newId,
+      savedBoards: nextBoards,
+      title: snap.title,
+      nodes: snap.nodes,
+      edges: snap.edges,
+      strokes: snap.strokes ?? [],
+      designDocHtml: snap.designDocHtml ?? '',
+      selectedNodeId: null,
+      selectedEdgeId: null,
+      editingEdgeId: null,
+      past: [],
+      future: [],
+      isHistoryOpen: false,
+      toolMode: { type: 'select' },
+    });
+    persistBoard(get());
+  },
+
+  deleteSavedBoard: (id) => {
+    const boards = loadSavedBoardsFromStorage();
+    const remaining = boards.filter((b) => b.id !== id);
+    const activeId = get().activeBoardId;
+
+    if (remaining.length === 0) {
+      const freshId = makeId('board');
+      const now = Date.now();
+      const blank: BoardSnapshot = {
+        version: '1.0.0',
+        title: 'Untitled System Design',
+        nodes: [],
+        edges: [],
+        strokes: [],
+        designDocHtml: '',
+      };
+      const entry: SavedBoardEntry = {
+        id: freshId,
+        title: blank.title,
+        createdAt: now,
+        updatedAt: now,
+        snapshot: blank,
+      };
+      writeSavedBoardsToStorage([entry], freshId);
+      set({
+        activeBoardId: freshId,
+        savedBoards: [entry],
+        title: blank.title,
+        nodes: [],
+        edges: [],
+        strokes: [],
+        designDocHtml: '',
+        selectedNodeId: null,
+        selectedEdgeId: null,
+        editingEdgeId: null,
+        past: [],
+        future: [],
+      });
+      persistBoard(get());
+      return;
+    }
+
+    if (id === activeId) {
+      const nextActive = remaining[0];
+      const snap = structuredClone(nextActive.snapshot);
+      writeSavedBoardsToStorage(remaining, nextActive.id);
+      set({
+        activeBoardId: nextActive.id,
+        savedBoards: remaining,
+        title: snap.title || 'Untitled System Design',
+        nodes: snap.nodes,
+        edges: snap.edges,
+        strokes: snap.strokes ?? [],
+        designDocHtml: snap.designDocHtml ?? '',
+        selectedNodeId: null,
+        selectedEdgeId: null,
+        editingEdgeId: null,
+        past: [],
+        future: [],
+      });
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(snap));
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+
+    writeSavedBoardsToStorage(remaining, activeId);
+    set({ savedBoards: remaining });
   },
 
   mergeDiagramElements: (newNodes, newEdges) => {

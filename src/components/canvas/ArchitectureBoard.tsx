@@ -11,7 +11,17 @@ import {
   type EdgeTypes,
   type NodeTypes,
 } from '@xyflow/react';
-import { Trash2 } from 'lucide-react';
+import {
+  Eraser,
+  Grid,
+  Hand,
+  MousePointer2,
+  PenTool,
+  Redo2,
+  Trash2,
+  Type,
+  Undo2,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { COMPONENT_CATALOG, INK_COLORS } from '../../data/catalog';
 import { useBoardStore, type ViewportBounds } from '../../store/useBoardStore';
@@ -51,6 +61,7 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
   const edges = useBoardStore((s) => s.edges);
   const theme = useBoardStore((s) => s.theme);
   const snapToGrid = useBoardStore((s) => s.snapToGrid);
+  const toggleSnap = useBoardStore((s) => s.toggleSnap);
   const toolMode = useBoardStore((s) => s.toolMode);
   const setToolMode = useBoardStore((s) => s.setToolMode);
   const onNodesChange = useBoardStore((s) => s.onNodesChange);
@@ -63,6 +74,8 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
   const setEditingEdgeId = useBoardStore((s) => s.setEditingEdgeId);
   const undo = useBoardStore((s) => s.undo);
   const redo = useBoardStore((s) => s.redo);
+  const past = useBoardStore((s) => s.past);
+  const future = useBoardStore((s) => s.future);
   const duplicateSelected = useBoardStore((s) => s.duplicateSelected);
   const copySelected = useBoardStore((s) => s.copySelected);
   const cutSelected = useBoardStore((s) => s.cutSelected);
@@ -77,7 +90,9 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
   const clearStrokes = useBoardStore((s) => s.clearStrokes);
   const isCodeModalOpen = useBoardStore((s) => s.isCodeModalOpen);
   const isShortcutsOpen = useBoardStore((s) => s.isShortcutsOpen);
+  const isHistoryOpen = useBoardStore((s) => s.isHistoryOpen);
   const setShortcutsOpen = useBoardStore((s) => s.setShortcutsOpen);
+  const setHistoryOpen = useBoardStore((s) => s.setHistoryOpen);
 
   // Global keyboard shortcuts (disabled while typing inside inputs or Tiptap)
   useEffect(() => {
@@ -95,10 +110,11 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
         setToolMode({ type: 'select' });
         setEditingEdgeId(null);
         setShortcutsOpen(false);
+        setHistoryOpen(false);
         return;
       }
 
-      if (isEditingText || isCodeModalOpen || isShortcutsOpen) return;
+      if (isEditingText || isCodeModalOpen || isShortcutsOpen || isHistoryOpen) return;
 
       const meta = (e.metaKey || e.ctrlKey) && !e.altKey;
       const lower = e.key.toLowerCase();
@@ -221,12 +237,14 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
     deleteSelected,
     duplicateSelected,
     isCodeModalOpen,
+    isHistoryOpen,
     isShortcutsOpen,
     nudgeSelected,
     pasteClipboard,
     redo,
     screenToFlowPosition,
     setEditingEdgeId,
+    setHistoryOpen,
     setShortcutsOpen,
     setToolMode,
     undo,
@@ -279,8 +297,15 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
         'Component'
       : null;
 
+  const isSelectMode = toolMode.type === 'select';
   const isPanMode = toolMode.type === 'pan';
-  const isDrawOrErase = toolMode.type === 'draw' || toolMode.type === 'erase';
+  const isTextMode =
+    toolMode.type === 'place' &&
+    toolMode.kind === 'textNote' &&
+    toolMode.preset?.variant === 'note-paragraph';
+  const isDrawMode = toolMode.type === 'draw';
+  const isEraseMode = toolMode.type === 'erase';
+  const isDrawOrErase = isDrawMode || isEraseMode;
 
   return (
     <div
@@ -291,9 +316,135 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
         toolMode.type === 'place' ? 'cursor-crosshair' : ''
       }`}
     >
-      {/* Floating Mode Banner during 1-click placement */}
-      {placingLabel && (
-        <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2">
+      {/* Centered Floating Canvas Toolbar + Secondary Context Pills */}
+      <div className="export-ignore pointer-events-none absolute left-1/2 top-3 z-30 flex -translate-x-1/2 flex-col items-center gap-2">
+        <div className="pointer-events-auto flex h-10 items-center gap-1 rounded-2xl border border-slate-200/90 bg-white/95 px-2 shadow-lg backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900/95">
+          <button
+            type="button"
+            onClick={() => setToolMode({ type: 'select' })}
+            title="Select & Move (V)"
+            className={`flex h-7 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition ${
+              isSelectMode
+                ? 'bg-indigo-50 text-indigo-600 shadow-2xs dark:bg-indigo-500/20 dark:text-indigo-300'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+            }`}
+          >
+            <MousePointer2 className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Select</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setToolMode({ type: 'pan' })}
+            title="Pan Canvas (H)"
+            className={`flex h-7 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition ${
+              isPanMode
+                ? 'bg-indigo-50 text-indigo-600 shadow-2xs dark:bg-indigo-500/20 dark:text-indigo-300'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+            }`}
+          >
+            <Hand className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Pan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setToolMode(
+                isTextMode
+                  ? { type: 'select' }
+                  : {
+                      type: 'place',
+                      kind: 'textNote',
+                      preset: {
+                        variant: 'note-paragraph',
+                        label: 'Paragraph Text',
+                        noteVariant: 'paragraph',
+                        accent: 'slate',
+                        noteHtml: '<p></p>',
+                      },
+                    }
+              )
+            }
+            title="Add Text (T)"
+            className={`flex h-7 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition ${
+              isTextMode
+                ? 'bg-indigo-50 text-indigo-600 shadow-2xs dark:bg-indigo-500/20 dark:text-indigo-300'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+            }`}
+          >
+            <Type className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Text</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setToolMode({ type: 'draw' })}
+            title="Pen / Draw Ink (P)"
+            className={`flex h-7 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition ${
+              isDrawMode
+                ? 'bg-indigo-50 text-indigo-600 shadow-2xs dark:bg-indigo-500/20 dark:text-indigo-300'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+            }`}
+          >
+            <PenTool className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Draw</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setToolMode({ type: 'erase' })}
+            title="Erase Ink Strokes (E)"
+            className={`flex h-7 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition ${
+              isEraseMode
+                ? 'bg-rose-50 text-rose-600 shadow-2xs dark:bg-rose-500/20 dark:text-rose-300'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+            }`}
+          >
+            <Eraser className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Erase</span>
+          </button>
+
+          <div className="mx-1 h-4 w-px bg-slate-200 dark:bg-slate-700" />
+
+          <button
+            type="button"
+            onClick={undo}
+            disabled={past.length === 0}
+            title="Undo (Cmd/Ctrl+Z)"
+            className="flex h-7 w-7 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={redo}
+            disabled={future.length === 0}
+            title="Redo (Cmd/Ctrl+Shift+Z)"
+            className="flex h-7 w-7 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </button>
+
+          <div className="mx-1 h-4 w-px bg-slate-200 dark:bg-slate-700" />
+
+          <button
+            type="button"
+            onClick={toggleSnap}
+            title={snapToGrid ? 'Snap to Grid: On' : 'Snap to Grid: Off'}
+            className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
+              snapToGrid
+                ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300'
+                : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Grid className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {/* Floating Mode Banner during 1-click placement */}
+        {placingLabel && (
           <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-indigo-300 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-lg backdrop-blur-xs dark:border-indigo-500/40 dark:bg-slate-900/95 dark:text-slate-200">
             <span className="h-2 w-2 rounded-full bg-indigo-500" />
             Click anywhere on canvas to place <strong>{placingLabel}</strong>
@@ -306,12 +457,10 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
               Cancel (Esc)
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Floating Ink Controls (keeps top navbar clean & spacious) */}
-      {isDrawOrErase && (
-        <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2">
+        {/* Floating Ink Controls */}
+        {isDrawOrErase && (
           <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-slate-200 bg-white/95 px-3.5 py-1.5 text-xs shadow-lg backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/95">
             {toolMode.type === 'draw' ? (
               <>
@@ -381,8 +530,8 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
               Done (Esc)
             </button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       <EdgePortalContext.Provider value={edgePortalEl}>
         <ReactFlow

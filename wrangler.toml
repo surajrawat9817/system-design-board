@@ -1,0 +1,11 @@
+name = "system-design-board"
+compatibility_date = "2025-01-01"
+pages_build_output_dir = "dist"
+
+# To enable short share links (?id=...), create a Workers KV namespace in the
+# Cloudflare Dashboard and bind it to your Pages project with variable name:
+#   BOARDS_KV
+# Or uncomment below with your real namespace ID when deploying via Wrangler CLI:
+# [[kv_namespaces]]
+# binding = "BOARDS_KV"
+# id = "YOUR_KV_NAMESPACE_ID"

@@ -137,3 +137,11 @@ export interface BoardSnapshot {
   strokes: InkStroke[];
   designDocHtml: string;
 }
+
+export interface SavedBoardEntry {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  snapshot: BoardSnapshot;
+}

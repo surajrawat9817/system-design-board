@@ -39,17 +39,17 @@ import { useBoardStore } from '../../store/useBoardStore';
 import type { ArchEdge, ArchNode, ComponentKind, PlacementPreset } from '../../types/board';
 import { CloudProviderGlyph, CloudServiceGlyph } from '../icons/CloudGlyphs';
 
-type DockCategoryTab = 'all' | 'system' | 'cloud' | 'flowchart' | 'sequence' | 'notes';
-type SectionKey = 'system' | 'flowchart' | 'sequence' | 'notes' | 'cloud';
+type DockCategoryTab = 'all' | 'system' | 'notes' | 'cloud' | 'flowchart' | 'sequence';
+type SectionKey = 'system' | 'notes' | 'cloud' | 'flowchart' | 'sequence';
 type CloudLayer = 'Compute' | 'Data & Storage' | 'Messaging' | 'Networking' | 'Security & Ops';
 
 const DOCK_TABS: { id: DockCategoryTab; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'system', label: 'System' },
+  { id: 'notes', label: 'Notes' },
+  { id: 'cloud', label: 'Cloud' },
   { id: 'flowchart', label: 'Flow' },
   { id: 'sequence', label: 'Seq' },
-  { id: 'cloud', label: 'Cloud' },
-  { id: 'notes', label: 'Points' },
 ];
 
 const CLOUD_LAYERS: CloudLayer[] = [
@@ -154,10 +154,10 @@ export function ComponentDock() {
   const [cloudTab, setCloudTab] = useState<CloudProviderTab>('AWS');
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     system: true,
-    flowchart: true,
-    sequence: true,
     notes: true,
-    cloud: false,
+    cloud: true,
+    flowchart: false,
+    sequence: false,
   });
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -450,7 +450,7 @@ export function ComponentDock() {
         </div>
       </div>
 
-      {/* Structured Accordion Sections */}
+      {/* Structured Accordion Sections (System & Whiteboard first, Cloud next, Flowchart & Sequence at the end) */}
       <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5">
         {/* 1. System Design */}
         {showSystem && (
@@ -464,55 +464,12 @@ export function ComponentDock() {
           </section>
         )}
 
-        {/* 2. Flowchart */}
-        {showFlow && (
-          <section className="rounded-xl border border-slate-200/70 bg-white/70 p-2 dark:border-slate-800 dark:bg-slate-950/30">
-            {renderSectionHeader(
-              'flowchart',
-              'Flowchart',
-              flowchartItems.length,
-              <GitFork className="h-3 w-3 shrink-0" />
-            )}
-            {isSectionOpen('flowchart') && (
-              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                {flowchartItems.map(renderGridTile)}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* 3. Sequence Diagram */}
-        {showSequence && (
-          <section className="rounded-xl border border-slate-200/70 bg-white/70 p-2 dark:border-slate-800 dark:bg-slate-950/30">
-            {renderSectionHeader(
-              'sequence',
-              'Sequence',
-              sequenceItems.length,
-              undefined,
-              <button
-                type="button"
-                onClick={handleInsertQuickSequence}
-                className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
-                title="Drop 3 connected lifelines onto this board"
-              >
-                <Plus className="h-2.5 w-2.5" />
-                3-Actor
-              </button>
-            )}
-            {isSectionOpen('sequence') && (
-              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                {sequenceItems.map(renderGridTile)}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* 4. Points & Notes */}
+        {/* 2. Whiteboard & Notes */}
         {showNotes && (
           <section className="rounded-xl border border-slate-200/70 bg-white/70 p-2 dark:border-slate-800 dark:bg-slate-950/30">
             {renderSectionHeader(
               'notes',
-              'Points & Notes',
+              'Whiteboard & Notes',
               noteQuickItems.length + notesItems.length
             )}
             {isSectionOpen('notes') && (
@@ -561,7 +518,7 @@ export function ComponentDock() {
           </section>
         )}
 
-        {/* 5. Cloud Services (Structured by Provider + Architectural Layer) */}
+        {/* 3. Cloud Services (Structured by Provider + Architectural Layer) */}
         {showCloud && (
           <section className="rounded-xl border border-slate-200/70 bg-white/70 p-2 dark:border-slate-800 dark:bg-slate-950/30">
             {renderSectionHeader('cloud', 'Cloud Services', visibleCloudPresets.length)}
@@ -649,6 +606,49 @@ export function ComponentDock() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 4. Flowchart */}
+        {showFlow && (
+          <section className="rounded-xl border border-slate-200/70 bg-white/70 p-2 dark:border-slate-800 dark:bg-slate-950/30">
+            {renderSectionHeader(
+              'flowchart',
+              'Flowchart',
+              flowchartItems.length,
+              <GitFork className="h-3 w-3 shrink-0" />
+            )}
+            {isSectionOpen('flowchart') && (
+              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                {flowchartItems.map(renderGridTile)}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 5. Sequence Diagram */}
+        {showSequence && (
+          <section className="rounded-xl border border-slate-200/70 bg-white/70 p-2 dark:border-slate-800 dark:bg-slate-950/30">
+            {renderSectionHeader(
+              'sequence',
+              'Sequence',
+              sequenceItems.length,
+              undefined,
+              <button
+                type="button"
+                onClick={handleInsertQuickSequence}
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
+                title="Drop 3 connected lifelines onto this board"
+              >
+                <Plus className="h-2.5 w-2.5" />
+                3-Actor
+              </button>
+            )}
+            {isSectionOpen('sequence') && (
+              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                {sequenceItems.map(renderGridTile)}
               </div>
             )}
           </section>

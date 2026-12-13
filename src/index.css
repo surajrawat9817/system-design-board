@@ -1,0 +1,133 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+}
+
+/* Smooth animated edge dashes & pulses */
+@keyframes flowDash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.edge-dash-animated {
+  stroke-dasharray: 7 5;
+  animation: flowDash 0.85s linear infinite;
+}
+
+.edge-sync-animated {
+  stroke-dasharray: 10 14;
+  animation: flowDash 1.15s linear infinite;
+}
+
+/* Smooth React Flow handles & selection feel */
+.react-flow__node {
+  transition: box-shadow 140ms ease, transform 0ms linear;
+}
+
+.react-flow__handle {
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  border-width: 2px;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.react-flow__handle:hover {
+  transform: scale(1.35);
+}
+
+/* Tiptap rich-text whiteboard styling */
+.tiptap-editor {
+  outline: none;
+}
+
+.tiptap-editor p {
+  margin: 0.25rem 0;
+  line-height: 1.45;
+}
+
+.tiptap-editor p:first-child {
+  margin-top: 0;
+}
+
+.tiptap-editor p:last-child {
+  margin-bottom: 0;
+}
+
+.tiptap-editor h1,
+.tiptap-editor h2,
+.tiptap-editor h3 {
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0.45rem 0 0.2rem;
+}
+
+.tiptap-editor h1 {
+  font-size: 1.15rem;
+}
+
+.tiptap-editor h2 {
+  font-size: 1rem;
+}
+
+.tiptap-editor h3 {
+  font-size: 0.9rem;
+}
+
+.tiptap-editor ul,
+.tiptap-editor ol {
+  padding-left: 1.2rem;
+  margin: 0.25rem 0;
+}
+
+.tiptap-editor ul {
+  list-style-type: disc;
+}
+
+.tiptap-editor ol {
+  list-style-type: decimal;
+}
+
+.tiptap-editor code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85em;
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.25rem;
+  background-color: rgba(99, 102, 241, 0.14);
+}
+
+.tiptap-editor pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8em;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.4rem;
+  background-color: rgba(15, 23, 42, 0.08);
+  overflow-x: auto;
+  margin: 0.35rem 0;
+}
+
+.dark .tiptap-editor pre {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+.tiptap-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: #94a3b8;
+  pointer-events: none;
+  height: 0;
+}

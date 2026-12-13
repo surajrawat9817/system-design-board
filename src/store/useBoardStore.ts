@@ -1025,7 +1025,18 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   },
 
   createNewBoard: () => {
-    persistBoard(get());
+    const state = get();
+    if (
+      state.nodes.length === 0 &&
+      state.edges.length === 0 &&
+      state.strokes.length === 0 &&
+      !state.designDocHtml &&
+      state.title === 'Untitled System Design'
+    ) {
+      set({ isHistoryOpen: false });
+      return;
+    }
+    persistBoard(state);
     const id = makeId('board');
     const now = Date.now();
     const blank: BoardSnapshot = {

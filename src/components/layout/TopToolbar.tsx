@@ -8,6 +8,7 @@ import {
   ImageDown,
   Loader2,
   Moon,
+  Plus,
   Share2,
   Sun,
   Upload,
@@ -30,6 +31,7 @@ export function TopToolbar({ onExportPng }: TopToolbarProps) {
   const setCodeModalOpen = useBoardStore((s) => s.setCodeModalOpen);
   const setShortcutsOpen = useBoardStore((s) => s.setShortcutsOpen);
   const setHistoryOpen = useBoardStore((s) => s.setHistoryOpen);
+  const createNewBoard = useBoardStore((s) => s.createNewBoard);
   const savedBoardsCount = useBoardStore((s) => s.savedBoards.length);
   const loadSnapshot = useBoardStore((s) => s.loadSnapshot);
   const exportSnapshot = useBoardStore((s) => s.exportSnapshot);
@@ -135,6 +137,16 @@ export function TopToolbar({ onExportPng }: TopToolbarProps) {
           aria-label="Board title"
           className="w-40 truncate rounded-lg border border-transparent bg-transparent px-2.5 py-1 text-sm font-medium text-slate-800 transition hover:bg-slate-100/80 focus:border-indigo-500 focus:bg-white focus:outline-none md:w-56 dark:text-slate-100 dark:hover:bg-slate-800/80 dark:focus:bg-slate-800"
         />
+
+        <button
+          type="button"
+          onClick={createNewBoard}
+          title="Save current & start a new blank board"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">New Board</span>
+        </button>
 
         <button
           type="button"

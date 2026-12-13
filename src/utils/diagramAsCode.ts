@@ -2,7 +2,7 @@ import type { ArchEdge, ArchNode, ComponentKind, EdgeFlowType } from '../types/b
 
 function inferKind(rawName: string): { kind: Exclude<ComponentKind, 'group' | 'textNote'>; label: string } {
   const trimmed = rawName.trim();
-  const tagMatch = trimmed.match(/^\[(client|gateway|service|db|database|cache|queue)\]\s*(.+)$/i);
+  const tagMatch = trimmed.match(/^\[(client|gateway|service|db|database|cache|queue|cloud|aws|gcp|azure)\]\s*(.+)$/i);
   if (tagMatch) {
     const tag = tagMatch[1].toLowerCase();
     const label = tagMatch[2].trim();
@@ -14,11 +14,18 @@ function inferKind(rawName: string): { kind: Exclude<ComponentKind, 'group' | 't
       database: 'database',
       cache: 'cache',
       queue: 'queue',
+      cloud: 'cloud',
+      aws: 'cloud',
+      gcp: 'cloud',
+      azure: 'cloud',
     };
     return { kind: kindMap[tag] ?? 'service', label };
   }
 
   const lower = trimmed.toLowerCase();
+  if (/(lambda|cloud run|azure function|eventbridge|step function|cloudfront|bigquery|cosmos)/.test(lower)) {
+    return { kind: 'cloud', label: trimmed };
+  }
   if (/(postgres|mysql|mongo|dynamo|cassandra|s3|db|database|storage|warehouse)/.test(lower)) {
     return { kind: 'database', label: trimmed };
   }

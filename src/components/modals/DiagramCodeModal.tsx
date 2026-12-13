@@ -66,7 +66,10 @@ export function DiagramCodeModal() {
             Optional type tags: <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">[db]</code>,{' '}
             <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">[cache]</code>,{' '}
             <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">[queue]</code>,{' '}
-            <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">[gateway]</code>.
+            <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">[gateway]</code>,{' '}
+            <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">[aws]</code>,{' '}
+            <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">[gcp]</code>,{' '}
+            <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">[azure]</code>.
           </p>
 
           <textarea

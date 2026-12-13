@@ -1,61 +1,31 @@
 import { Handle, NodeToolbar, Position, type NodeProps } from '@xyflow/react';
 import {
-  BarChart3,
-  Bell,
   ChevronDown,
   Cloud,
-  Cog,
   Copy,
   Cpu,
   Database,
-  GitBranch,
-  Globe,
-  HardDrive,
   Layers,
-  Lock,
   MonitorSmartphone,
-  Network,
-  Radio,
   Search,
   Server,
   ShieldCheck,
   SlidersHorizontal,
-  Smartphone,
-  Terminal,
   Trash2,
-  Webhook,
   Zap,
 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import {
   CLOUD_BADGES,
+  CLOUD_RESOURCE_PRESETS,
   COMPONENT_VARIANTS,
+  type CloudPresetOption,
+  type CloudProviderTab,
   type ComponentVariantOption,
 } from '../../data/catalog';
 import { useBoardStore } from '../../store/useBoardStore';
 import type { ArchNode, ConsistencyMode, SystemNodeData } from '../../types/board';
-
-const VARIANT_ICONS: Record<ComponentVariantOption['iconKey'], typeof Server> = {
-  globe: Globe,
-  smartphone: Smartphone,
-  terminal: Terminal,
-  radio: Radio,
-  webhook: Webhook,
-  shield: ShieldCheck,
-  network: Network,
-  cloud: Cloud,
-  server: Server,
-  lock: Lock,
-  cog: Cog,
-  zap: Zap,
-  search: Search,
-  bell: Bell,
-  database: Database,
-  harddrive: HardDrive,
-  barChart: BarChart3,
-  layers: Layers,
-  gitBranch: GitBranch,
-};
+import { VARIANT_ICONS } from '../../utils/icons';
 
 const KIND_STYLES: Record<
   SystemNodeData['kind'],
@@ -130,6 +100,16 @@ const KIND_STYLES: Record<
     Icon: MonitorSmartphone,
     tag: 'CLIENT',
   },
+  cloud: {
+    accentBorder: 'border-sky-500/45 dark:border-sky-400/45',
+    selectedRing: 'ring-2 ring-sky-500/70 shadow-lg shadow-sky-500/15',
+    badgeBg: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+    iconBg: 'bg-sky-600 text-white',
+    headerTint: 'from-sky-500/12 to-transparent',
+    pillHover: 'hover:bg-sky-500/15 hover:text-sky-700 dark:hover:text-sky-300',
+    Icon: Cloud,
+    tag: 'CLOUD',
+  },
 };
 
 function NodeHandles() {
@@ -148,30 +128,99 @@ function NodeHandles() {
 interface VariantDropdownProps {
   kind: SystemNodeData['kind'];
   activeVariant?: string;
+  currentLabel: string;
+  currentTech?: string;
   cloudBadge?: string;
-  onSelectVariant: (opt: ComponentVariantOption) => void;
+  onSelectVariant: (opt: ComponentVariantOption, cloudOverride?: string) => void;
   onSelectCloud: (cloud: string) => void;
+  onApplyCustom: (name: string, tech: string, cloud: string) => void;
 }
+
+const CLOUD_TABS: CloudProviderTab[] = ['AWS', 'GCP', 'Azure'];
 
 function VariantDropdown({
   kind,
   activeVariant,
+  currentLabel,
+  currentTech,
   cloudBadge,
   onSelectVariant,
   onSelectCloud,
+  onApplyCustom,
 }: VariantDropdownProps) {
-  const options = COMPONENT_VARIANTS[kind];
+  const initialTab: CloudProviderTab =
+    cloudBadge === 'GCP' || cloudBadge === 'Azure' ? cloudBadge : 'AWS';
+  const [cloudTab, setCloudTab] = useState<CloudProviderTab>(initialTab);
+  const [filterText, setFilterText] = useState('');
+  const [customName, setCustomName] = useState(currentLabel);
+  const [customTech, setCustomTech] = useState(currentTech ?? '');
+  const [customCloud, setCustomCloud] = useState(cloudBadge ?? '');
+
+  const isCloudKind = kind === 'cloud';
+  const rawOptions: (ComponentVariantOption | CloudPresetOption)[] = isCloudKind
+    ? CLOUD_RESOURCE_PRESETS[cloudTab]
+    : (COMPONENT_VARIANTS[kind as Exclude<SystemNodeData['kind'], 'cloud'>] ?? []);
+  const q = filterText.trim().toLowerCase();
+  const options = q
+    ? rawOptions.filter(
+        (opt) =>
+          opt.name.toLowerCase().includes(q) ||
+          opt.techBadge.toLowerCase().includes(q) ||
+          opt.subtitle.toLowerCase().includes(q)
+      )
+    : rawOptions;
+
+  const handleCustomSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = customName.trim();
+    if (!trimmed) return;
+    onApplyCustom(trimmed, customTech.trim(), customCloud);
+  };
 
   return (
     <div
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
-      className="nodrag nowheel absolute left-0 top-full z-50 mt-1.5 w-[256px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+      className="nodrag nowheel absolute left-0 top-full z-50 mt-1.5 w-[276px] rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
     >
-      <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-        Select {KIND_STYLES[kind].tag} Type
+      <div className="flex items-center justify-between px-1.5 py-1">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          {isCloudKind ? 'Cloud Provider Resources' : `Select ${KIND_STYLES[kind].tag} Type`}
+        </span>
       </div>
-      <div className="max-h-[230px] space-y-0.5 overflow-y-auto">
+
+      {/* AWS / GCP / Azure Provider Tabs + Filter for Cloud Resource */}
+      {isCloudKind && (
+        <div className="mb-1.5 space-y-1.5">
+          <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+            {CLOUD_TABS.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setCloudTab(tab)}
+                className={`rounded-md py-1 text-[11px] font-semibold transition ${
+                  cloudTab === tab
+                    ? 'bg-white text-indigo-600 shadow-2xs dark:bg-slate-700 dark:text-indigo-300'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400" />
+            <input
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder={`Filter ${cloudTab} services...`}
+              className="w-full rounded-md border border-slate-200 bg-slate-50 py-1 pl-6 pr-2 text-[11px] text-slate-800 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="max-h-[210px] space-y-0.5 overflow-y-auto">
         {options.map((opt) => {
           const OptIcon = VARIANT_ICONS[opt.iconKey];
           const isCurrent = activeVariant === opt.id;
@@ -179,7 +228,12 @@ function VariantDropdown({
             <button
               key={opt.id}
               type="button"
-              onClick={() => onSelectVariant(opt)}
+              onClick={() =>
+                onSelectVariant(
+                  opt,
+                  'provider' in opt ? opt.provider : undefined
+                )
+              }
               className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition ${
                 isCurrent
                   ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
@@ -212,30 +266,78 @@ function VariantDropdown({
       </div>
 
       {/* Cloud / Infra Badge Quick Selector */}
-      <div className="mt-1.5 border-t border-slate-100 px-1.5 pt-1.5 dark:border-slate-800">
-        <div className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-slate-400">
-          Cloud / Infra Tag
+      {!isCloudKind && (
+        <div className="mt-1.5 border-t border-slate-100 px-1 pt-1.5 dark:border-slate-800">
+          <div className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+            Cloud / Infra Tag
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {CLOUD_BADGES.map((cb) => {
+              const active = (cloudBadge ?? '') === cb;
+              return (
+                <button
+                  key={cb || 'none'}
+                  type="button"
+                  onClick={() => {
+                    setCustomCloud(cb);
+                    onSelectCloud(cb);
+                  }}
+                  className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition ${
+                    active
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {cb || 'None'}
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-1">
-          {CLOUD_BADGES.map((cb) => {
-            const active = (cloudBadge ?? '') === cb;
-            return (
-              <button
-                key={cb || 'none'}
-                type="button"
-                onClick={() => onSelectCloud(cb)}
-                className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition ${
-                  active
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
-                }`}
-              >
-                {cb || 'None'}
-              </button>
-            );
-          })}
+      )}
+
+      {/* Custom Feature / Resource Creator (for anything not in presets) */}
+      <form
+        onSubmit={handleCustomSubmit}
+        className="mt-2 space-y-1.5 border-t border-slate-100 px-1 pt-2 dark:border-slate-800"
+      >
+        <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+          Custom Resource / Feature
         </div>
-      </div>
+        <div className="flex gap-1">
+          <input
+            value={customName}
+            onChange={(e) => setCustomName(e.target.value)}
+            placeholder="Name (e.g. AWS Bedrock)"
+            className="min-w-0 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          />
+          <input
+            value={customTech}
+            onChange={(e) => setCustomTech(e.target.value)}
+            placeholder="Tag"
+            className="w-20 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          />
+        </div>
+        <div className="flex items-center justify-between gap-1.5">
+          <select
+            value={customCloud}
+            onChange={(e) => setCustomCloud(e.target.value)}
+            className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            <option value="">No Cloud</option>
+            <option value="AWS">AWS</option>
+            <option value="GCP">GCP</option>
+            <option value="Azure">Azure</option>
+            <option value="K8s">K8s</option>
+          </select>
+          <button
+            type="submit"
+            className="rounded-md bg-indigo-600 px-2.5 py-1 text-[10px] font-semibold text-white transition hover:bg-indigo-500"
+          >
+            Apply Custom
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -293,13 +395,14 @@ export const SystemNode = memo(function SystemNode({ id, data, selected }: NodeP
     }
   };
 
-  const handleSelectVariant = (opt: ComponentVariantOption) => {
+  const handleSelectVariant = (opt: ComponentVariantOption, cloudOverride?: string) => {
     commitHistory();
     updateNodeData(id, {
       variant: opt.id,
       label: opt.name,
       subtitle: opt.subtitle,
       techBadge: opt.techBadge,
+      ...(cloudOverride ? { cloudBadge: cloudOverride } : {}),
     });
     setMenuOpen(false);
   };
@@ -309,8 +412,60 @@ export const SystemNode = memo(function SystemNode({ id, data, selected }: NodeP
     updateNodeData(id, { cloudBadge: cloud });
   };
 
-  const style = KIND_STYLES[nodeData.kind] ?? KIND_STYLES.service;
-  const variantOpt = COMPONENT_VARIANTS[nodeData.kind]?.find((v) => v.id === nodeData.variant);
+  const handleApplyCustom = (name: string, tech: string, cloud: string) => {
+    commitHistory();
+    updateNodeData(id, {
+      variant: undefined,
+      label: name,
+      techBadge: tech,
+      cloudBadge: cloud,
+    });
+    setMenuOpen(false);
+  };
+
+  const baseStyle = KIND_STYLES[nodeData.kind] ?? KIND_STYLES.service;
+  const style =
+    nodeData.kind === 'cloud' && nodeData.cloudBadge === 'AWS'
+      ? {
+          ...baseStyle,
+          accentBorder: 'border-orange-500/45 dark:border-orange-400/45',
+          selectedRing: 'ring-2 ring-orange-500/70 shadow-lg shadow-orange-500/15',
+          badgeBg: 'bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300',
+          iconBg: 'bg-orange-500 text-white',
+          headerTint: 'from-orange-500/12 to-transparent',
+          tag: 'AWS',
+        }
+      : nodeData.kind === 'cloud' && nodeData.cloudBadge === 'GCP'
+        ? {
+            ...baseStyle,
+            accentBorder: 'border-blue-500/45 dark:border-blue-400/45',
+            selectedRing: 'ring-2 ring-blue-500/70 shadow-lg shadow-blue-500/15',
+            badgeBg: 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
+            iconBg: 'bg-blue-600 text-white',
+            headerTint: 'from-blue-500/12 to-transparent',
+            tag: 'GCP',
+          }
+        : nodeData.kind === 'cloud' && nodeData.cloudBadge === 'Azure'
+          ? {
+              ...baseStyle,
+              accentBorder: 'border-cyan-500/45 dark:border-cyan-400/45',
+              selectedRing: 'ring-2 ring-cyan-500/70 shadow-lg shadow-cyan-500/15',
+              badgeBg: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300',
+              iconBg: 'bg-cyan-600 text-white',
+              headerTint: 'from-cyan-500/12 to-transparent',
+              tag: 'AZURE',
+            }
+          : baseStyle;
+
+  const allCloudPresets = [
+    ...CLOUD_RESOURCE_PRESETS.AWS,
+    ...CLOUD_RESOURCE_PRESETS.GCP,
+    ...CLOUD_RESOURCE_PRESETS.Azure,
+  ];
+  const variantOpt =
+    nodeData.kind === 'cloud'
+      ? allCloudPresets.find((v) => v.id === nodeData.variant)
+      : COMPONENT_VARIANTS[nodeData.kind]?.find((v) => v.id === nodeData.variant);
   const Icon = variantOpt ? VARIANT_ICONS[variantOpt.iconKey] : style.Icon;
   const isDb = nodeData.kind === 'database';
   const isQueue = nodeData.kind === 'queue';
@@ -577,9 +732,12 @@ export const SystemNode = memo(function SystemNode({ id, data, selected }: NodeP
           <VariantDropdown
             kind={nodeData.kind}
             activeVariant={nodeData.variant}
+            currentLabel={nodeData.label}
+            currentTech={nodeData.techBadge}
             cloudBadge={nodeData.cloudBadge}
             onSelectVariant={handleSelectVariant}
             onSelectCloud={handleSelectCloud}
+            onApplyCustom={handleApplyCustom}
           />
         )}
         {specsPopover}
@@ -709,9 +867,12 @@ export const SystemNode = memo(function SystemNode({ id, data, selected }: NodeP
         <VariantDropdown
           kind={nodeData.kind}
           activeVariant={nodeData.variant}
+          currentLabel={nodeData.label}
+          currentTech={nodeData.techBadge}
           cloudBadge={nodeData.cloudBadge}
           onSelectVariant={handleSelectVariant}
           onSelectCloud={handleSelectCloud}
+          onApplyCustom={handleApplyCustom}
         />
       )}
       {specsPopover}

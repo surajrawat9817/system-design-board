@@ -7,6 +7,7 @@ export type ComponentKind =
   | 'queue'
   | 'gateway'
   | 'client'
+  | 'cloud'
   | 'group'
   | 'textNote';
 
@@ -63,12 +64,20 @@ export interface InkStroke {
   size: number;
 }
 
+export interface PlacementPreset {
+  variant?: string;
+  label: string;
+  subtitle?: string;
+  techBadge?: string;
+  cloudBadge?: string;
+}
+
 export type ToolMode =
   | { type: 'select' }
   | { type: 'pan' }
   | { type: 'draw' }
   | { type: 'erase' }
-  | { type: 'place'; kind: ComponentKind };
+  | { type: 'place'; kind: ComponentKind; preset?: PlacementPreset };
 
 export type ThemeMode = 'light' | 'dark';
 

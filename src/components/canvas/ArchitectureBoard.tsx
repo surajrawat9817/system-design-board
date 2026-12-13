@@ -14,7 +14,7 @@ import { Trash2 } from 'lucide-react';
 import { useCallback, useEffect } from 'react';
 import { COMPONENT_CATALOG } from '../../data/catalog';
 import { useBoardStore } from '../../store/useBoardStore';
-import type { ComponentKind, EdgeFlowType, SystemEdgeData } from '../../types/board';
+import type { ComponentKind, EdgeFlowType, PlacementPreset, SystemEdgeData } from '../../types/board';
 import { SystemEdge } from '../edges/SystemEdge';
 import { GroupBoundaryNode } from '../nodes/GroupBoundaryNode';
 import { SystemNode } from '../nodes/SystemNode';
@@ -157,7 +157,7 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
       if (toolMode.type === 'place') {
         const pos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
         // One-shot placement by default; Shift+Click keeps tool active to stamp multiple
-        placeComponentAt(toolMode.kind, pos, e.shiftKey);
+        placeComponentAt(toolMode.kind, pos, e.shiftKey, toolMode.preset);
         return;
       }
       setSelection(null, null);
@@ -177,15 +177,26 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
       const kind = e.dataTransfer.getData('application/archcraft-kind') as ComponentKind;
       if (!kind) return;
       e.preventDefault();
+      let preset: PlacementPreset | undefined;
+      const presetRaw = e.dataTransfer.getData('application/archcraft-preset');
+      if (presetRaw) {
+        try {
+          preset = JSON.parse(presetRaw) as PlacementPreset;
+        } catch {
+          preset = undefined;
+        }
+      }
       const pos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      placeComponentAt(kind, pos, false);
+      placeComponentAt(kind, pos, false, preset);
     },
     [placeComponentAt, screenToFlowPosition]
   );
 
-  const placingItem =
+  const placingLabel =
     toolMode.type === 'place'
-      ? COMPONENT_CATALOG.find((c) => c.kind === toolMode.kind)
+      ? toolMode.preset?.label ??
+        COMPONENT_CATALOG.find((c) => c.kind === toolMode.kind)?.label ??
+        'Component'
       : null;
 
   const isPanMode = toolMode.type === 'pan';
@@ -201,11 +212,11 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
       }`}
     >
       {/* Floating Mode Banner during 1-click placement */}
-      {placingItem && (
+      {placingLabel && (
         <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2">
           <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-indigo-300 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-lg backdrop-blur-xs dark:border-indigo-500/40 dark:bg-slate-900/95 dark:text-slate-200">
             <span className="h-2 w-2 rounded-full bg-indigo-500" />
-            Click anywhere on canvas to place <strong>{placingItem.label}</strong>
+            Click anywhere on canvas to place <strong>{placingLabel}</strong>
             <span className="text-slate-400">·</span>
             <button
               type="button"
@@ -230,7 +241,7 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
         onNodeClick={(e, node) => {
           if (toolMode.type === 'place' && node.data?.kind === 'group') {
             const pos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-            placeComponentAt(toolMode.kind, pos, e.shiftKey);
+            placeComponentAt(toolMode.kind, pos, e.shiftKey, toolMode.preset);
             return;
           }
           setSelection(node.id, null);
@@ -279,6 +290,7 @@ export function ArchitectureBoard({ boardRef }: ArchitectureBoardProps) {
             if (n.data?.kind === 'cache') return '#f59e0b';
             if (n.data?.kind === 'queue') return '#9333ea';
             if (n.data?.kind === 'gateway') return '#06b6d4';
+            if (n.data?.kind === 'cloud') return '#0ea5e9';
             if (n.data?.kind === 'textNote') return '#fbbf24';
             return '#6366f1';
           }}

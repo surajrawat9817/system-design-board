@@ -15,6 +15,7 @@ import type {
   ComponentKind,
   EdgeFlowType,
   InkStroke,
+  PlacementPreset,
   SystemEdgeData,
   ThemeMode,
   ToolMode,
@@ -75,7 +76,8 @@ interface BoardState {
   placeComponentAt: (
     kind: ComponentKind,
     position: XYPosition,
-    keepToolActive?: boolean
+    keepToolActive?: boolean,
+    preset?: PlacementPreset
   ) => string;
   updateNodeData: (id: string, patch: Partial<ArchNodeData>) => void;
   updateEdgeData: (id: string, patch: Partial<SystemEdgeData>) => void;
@@ -145,7 +147,11 @@ function persistBoard(state: Pick<BoardState, 'title' | 'nodes' | 'edges' | 'str
   }
 }
 
-export function createNodeForKind(kind: ComponentKind, position: XYPosition): ArchNode {
+export function createNodeForKind(
+  kind: ComponentKind,
+  position: XYPosition,
+  preset?: PlacementPreset
+): ArchNode {
   const catalogItem = COMPONENT_CATALOG.find((item) => item.kind === kind);
   const id = makeId(kind === 'textNote' ? 'note' : kind === 'group' ? 'group' : 'node');
 
@@ -185,10 +191,11 @@ export function createNodeForKind(kind: ComponentKind, position: XYPosition): Ar
     position: { x: position.x - 105, y: position.y - 45 },
     data: {
       kind,
-      label: catalogItem?.defaultTitle ?? 'Component',
-      subtitle: catalogItem?.defaultSubtitle ?? '',
-      techBadge: catalogItem?.defaultTech ?? '',
-      cloudBadge: '',
+      variant: preset?.variant,
+      label: preset?.label ?? catalogItem?.defaultTitle ?? 'Component',
+      subtitle: preset?.subtitle ?? catalogItem?.defaultSubtitle ?? '',
+      techBadge: preset?.techBadge ?? catalogItem?.defaultTech ?? '',
+      cloudBadge: preset?.cloudBadge ?? catalogItem?.defaultCloud ?? '',
       consistency: 'None',
     },
   };
@@ -340,9 +347,9 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     persistBoard(get());
   },
 
-  placeComponentAt: (kind, position, keepToolActive = false) => {
+  placeComponentAt: (kind, position, keepToolActive = false, preset) => {
     get().commitHistory();
-    const newNode = createNodeForKind(kind, position);
+    const newNode = createNodeForKind(kind, position, preset);
     const cleared = get().nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
     const clearedEdges = get().edges.map((e) => (e.selected ? { ...e, selected: false } : e));
     const placed: ArchNode = { ...newNode, selected: true };
@@ -352,7 +359,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       selectedNodeId: placed.id,
       selectedEdgeId: null,
       // Auto-reset to Select mode after one-shot placement so clicking the canvas never spawns extra boxes
-      toolMode: keepToolActive ? { type: 'place', kind } : { type: 'select' },
+      toolMode: keepToolActive ? { type: 'place', kind, preset } : { type: 'select' },
     });
     persistBoard(get());
     return placed.id;
